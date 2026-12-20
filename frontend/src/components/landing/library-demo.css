@@ -1,0 +1,456 @@
+/* Hero demo: the library in the landing page's warm, light look, mapped onto
+   the kit's tokens. Everything here is scoped to .bd-demo. */
+
+.bd-demo .ss-stage {
+  --ss-font: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --ss-canvas: #f7f6f4;
+  --ss-surface: #ffffff;
+  --ss-chrome: #f7f6f4;
+  --ss-raised: #ffffff;
+  --ss-well: #eceae7;
+  --ss-accent: #e8531f;
+  --ss-accent-2: #e8531f;
+  --ss-accent-soft: rgba(232, 83, 31, 0.16);
+  --ss-text-strong: #1e1d1b;
+  --ss-text: #4a4845;
+  --ss-text-faint: #8c8a85;
+  --ss-icon: #4a4845;
+  --ss-icon-faint: #8c8a85;
+  --ss-line: rgba(30, 29, 27, 0.09);
+  --ss-line-faint: rgba(30, 29, 27, 0.06);
+  --ss-radius-md: 9px;
+  --ss-radius-lg: 14px;
+  --ss-control: 34px;
+  /* Falls inside the 56px gutter, so the stage edge never clips it */
+  --ss-shadow-hero:
+    0 0 0 1px rgba(30, 29, 27, 0.08), 0 30px 44px -22px rgba(58, 44, 30, 0.32),
+    0 12px 22px -12px rgba(58, 44, 30, 0.18);
+  --ss-shadow-float:
+    0 0 0 1px rgba(30, 29, 27, 0.08), 0 24px 44px -14px rgba(40, 30, 20, 0.28),
+    0 8px 16px -8px rgba(40, 30, 20, 0.16);
+  background: transparent;
+  overflow: hidden;
+}
+
+/* The window: one gutter in from the top and sides, off the stage's foot */
+.bd-demo .bd-window {
+  position: absolute;
+  left: 56px;
+  top: 56px;
+  width: 928px;
+  height: 620px;
+  box-shadow: var(--ss-shadow-hero);
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-window {
+  left: 16px;
+  top: 16px;
+  width: 480px;
+  height: 600px;
+}
+
+.bd-demo .bd-window .ss-window__body,
+.bd-demo .bd-content {
+  background: #fbfaf8;
+}
+
+/* The content column draws its own header, so the kit's empty bar goes */
+.bd-demo .bd-window .ss-window__main > .ss-window__bar {
+  display: none;
+}
+
+/* Sidebar */
+/* Sized to the visible part of the window (484px, less the 38px bar), so the
+   closing note ends one 56px gutter above the stage's crop */
+.bd-demo .bd-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  height: 390px;
+  padding: 6px 12px 0;
+}
+
+.bd-demo .bd-note {
+  margin-top: auto;
+  padding: 14px;
+  border-radius: 12px;
+  color: var(--ss-text);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(30, 29, 27, 0.07);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+
+
+.bd-demo .bd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bd-demo .bd-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ss-text);
+}
+
+.bd-demo .bd-nav-item svg {
+  flex: none;
+  width: 15px;
+  color: var(--ss-icon);
+}
+
+.bd-demo .bd-nav-item[data-selected] {
+  color: var(--ss-text-strong);
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(30, 29, 27, 0.07),
+    0 1px 2px rgba(30, 29, 27, 0.05);
+}
+
+/* Content column */
+.bd-demo .bd-content {
+  height: 100%;
+  padding: 22px 24px 0;
+}
+
+.bd-demo .bd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ss-line);
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-content {
+  padding: 16px 16px 0;
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.bd-demo .bd-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.bd-demo .bd-title {
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--ss-text-strong);
+}
+
+.bd-demo .bd-count {
+  font-size: 12.5px;
+  color: var(--ss-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Digits share one width and sit centered in it */
+.bd-demo .bd-count .ss-count {
+  font-feature-settings: "tnum";
+}
+
+.bd-demo .bd-count .ss-count__strip {
+  align-items: center;
+}
+
+.bd-demo .bd-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.bd-demo .ss-button[data-variant="secondary"] {
+  color: var(--ss-text-strong);
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(30, 29, 27, 0.14),
+    0 1px 2px rgba(30, 29, 27, 0.05);
+}
+
+.bd-demo .ss-button[data-variant="secondary"][data-hover] {
+  background: #f4f3f1;
+}
+
+.bd-demo .ss-button[data-variant="primary"] {
+  color: #ffffff;
+  background: #1e1d1b;
+  box-shadow: none;
+}
+
+.bd-demo .ss-button[data-variant="primary"][data-hover],
+.bd-demo .ss-button[data-variant="primary"][data-open] {
+  background: #383633;
+}
+
+/* The masonry grid */
+.bd-demo .bd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 14px;
+  align-items: start;
+  padding-top: 18px;
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+  padding-top: 14px;
+}
+
+.bd-demo .bd-column > .bd-card,
+.bd-demo .bd-slot {
+  margin-bottom: 14px;
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-column > .bd-card,
+.bd-demo .ss-stage[data-layout="compact"] .bd-slot {
+  margin-bottom: 10px;
+}
+
+.bd-demo .bd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(30, 29, 27, 0.07),
+    0 1px 2px rgba(30, 29, 27, 0.04);
+}
+
+.bd-demo .bd-card-new {
+  box-shadow:
+    0 0 0 1px rgba(30, 29, 27, 0.09),
+    0 16px 28px -16px rgba(58, 44, 30, 0.38);
+}
+
+.bd-demo .bd-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bd-demo .bd-card-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.bd-demo .bd-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ss-text-strong);
+}
+
+.bd-demo .bd-source {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #1e1d1b;
+  background: #f1efec;
+}
+
+.bd-demo .bd-trash {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: #8c8a85;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.bd-demo .bd-trash[data-hover] {
+  color: #b42318;
+  background: #fdecea;
+}
+
+.bd-demo .bd-thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+}
+
+/* The new save brings the page's one warm color in through its thumbnail */
+.bd-demo .bd-thumb[data-tone="0"] {
+  background:
+    radial-gradient(80% 90% at 30% 20%, #f5a173, transparent 70%),
+    linear-gradient(135deg, #d4602f, #5a2412);
+}
+
+.bd-demo .bd-thumb[data-tone="1"] {
+  background:
+    radial-gradient(70% 90% at 75% 25%, #b9ced6, transparent 70%),
+    linear-gradient(135deg, #5d7b87, #24363e);
+}
+
+.bd-demo .bd-thumb[data-tone="2"] {
+  background:
+    radial-gradient(80% 80% at 25% 70%, #ead09a, transparent 70%),
+    linear-gradient(135deg, #a07a3a, #3f2f16);
+}
+
+.bd-demo .bd-thumb[data-tone="3"] {
+  background:
+    radial-gradient(70% 80% at 70% 30%, #c3d6bd, transparent 70%),
+    linear-gradient(135deg, #64805f, #26342a);
+}
+
+.bd-demo .bd-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(20, 16, 12, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.bd-demo .bd-play svg {
+  margin-left: 2px;
+}
+
+.bd-demo .bd-post {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f6f4;
+}
+
+.bd-demo .bd-post-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.bd-demo .bd-avatar {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #d9d5cf;
+}
+
+.bd-demo .bd-post-image {
+  height: 74px;
+  margin-top: 4px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #e3dfd9, #d3cec6);
+}
+
+/* The composer, anchored under "Add a save" */
+.bd-demo .bd-composer {
+  position: absolute;
+  width: 312px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  --ss-popover-bg: #ffffff;
+}
+
+.bd-demo .ss-stage[data-layout="compact"] .bd-composer {
+  width: 310px;
+}
+
+.bd-demo .bd-composer-title {
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 24px;
+  line-height: 1.05;
+  color: var(--ss-text-strong);
+}
+
+.bd-demo .bd-composer .ss-field__box {
+  background: #fbfaf8;
+}
+
+.bd-demo .bd-seg-control {
+  width: 100%;
+}
+
+.bd-demo .bd-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bd-demo .bd-save {
+  width: 100%;
+  justify-content: center;
+}
+
+.bd-demo .bd-rest {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+}
+
+/* The toast, as react-hot-toast draws it in the real app */
+.bd-demo .bd-toast-slot {
+  position: absolute;
+  left: 252px;
+  right: 56px;
+  top: 72px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.bd-demo .bd-toast-slot--low {
+  left: 16px;
+  right: 16px;
+  top: auto;
+  bottom: 24px;
+}
+
+.bd-demo .ss-stage .ss-toast {
+  background: #fff;
+  color: #363636;
+  box-shadow:
+    0 0 0 1px rgba(30, 29, 27, 0.06),
+    0 3px 10px rgba(0, 0, 0, 0.12),
+    0 3px 3px rgba(0, 0, 0, 0.05);
+}
+
+.bd-demo .ss-toast .ss-toast__icon {
+  opacity: 1;
+}
+
+.bd-demo .bd-toast-check {
+  color: #2f9e44;
+}
