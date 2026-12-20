@@ -2,14 +2,34 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/brain-mark.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tailwind-prettier-test</title>
-    <script
-      async
-      src="https://platform.twitter.com/widgets.js"
-      charset="utf-8"
-    ></script>
+    <meta name="theme-color" content="#f4f3f1" />
+    <meta
+      name="description"
+      content="Braindock is your second brain for the internet. Save the YouTube videos and X posts you want to remember, find them by name, and share your library with one link."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Public+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>Braindock: your second brain for the internet</title>
+    <script>
+      /* Apply the theme before first paint (see src/theme/theme.ts):
+         the saved choice first, then the OS setting. */
+      (function () {
+        var theme = matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+        try {
+          var saved = localStorage.getItem("braindock-theme");
+          if (saved === "light" || saved === "dark") theme = saved;
+        } catch (error) {}
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

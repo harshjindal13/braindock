@@ -1,85 +1,307 @@
 @import "tailwindcss";
 
-@theme {
-  --color-blue-link: #0000ee;
+/* `dark:` follows the app's own switch (data-theme on <html>), not the OS. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-  --color-purple-light: #d9ddee;
-  --color-purple-medium: #9492db;
-  --color-purple-dark: #7164c0;
+@theme static {
+  /* Primitives. Never used in components directly. */
+  --color-ink: #1c2924;
+  --color-pine: #244b3d;
+  --color-pine-deep: #19382e;
+  --color-citron: #d7ed78;
+  --color-fog: #f3f5f1;
+  --color-line: #e2e8e1;
+  --color-muted: #68766f;
+  /* From design.md: warm off-white, near-monochrome, one orange.
+     Stone is a step darker than design.md's #6e6c68 so muted text passes AA
+     on the panel too. Ember is for marks only; text in orange uses ember-deep. */
+  --color-paper: #f4f3f1;
+  --color-panel: #eceae7;
+  --color-rule: #dad8d4;
+  --color-coal: #1e1d1b;
+  --color-stone: #65635f;
+  --color-ember: #e8531f;
+  --color-ember-deep: #b8401a;
+  /* The dark app's navy and sky, also the Braindock mark in both themes. */
+  --color-navy: #12395f;
+  --color-sky: #bae6fd;
+  --color-sky-strong: #7dd3fc;
+  --font-editorial: "Newsreader", Georgia, serif;
+  --font-ui: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-gray-xlight: rgba(255, 255, 255, 0.5);
-  --color-gray-light: #eeeeef;
-  --color-gray-medium: #e6e9ed;
-  --color-gray-dark: #95989c;
+  /* Semantic roles for the signed-in app. These are the only colour tokens
+     components use. The values here are the light theme (design.md);
+     [data-theme="dark"] below repoints them. */
 
-  --color-icon-violet: #7f22fe;
+  /* Page and chrome */
+  --color-bg-page: var(--color-paper);
+  --color-bg-chrome: rgb(244 243 241 / 0.88);
+  --color-border-chrome: var(--color-rule);
+  --color-bg-overlay: rgb(30 29 27 / 0.45);
+  --color-bg-selection: rgb(232 83 31 / 0.22);
+  --color-text-selection: var(--color-coal);
+
+  /* Surfaces and the things on them */
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: var(--color-panel);
+  --color-bg-hover: var(--color-panel);
+  --color-bg-inset: var(--color-paper);
+  --color-bg-selected: var(--color-coal);
+  --color-bg-placeholder: var(--color-rule);
+  --color-bg-placeholder-strong: #c4c1bb;
+  --color-text-primary: var(--color-coal);
+  --color-text-secondary: var(--color-stone);
+  --color-text-on-selected: #ffffff;
+  --color-border-surface: var(--color-rule);
+  --color-border-surface-hover: #c4c1bb;
+  --color-border-inset: var(--color-rule);
+  --color-border-separator: var(--color-rule);
+  --color-border-focus: var(--color-ember-deep);
+
+  /* Popovers (the account menu). Solid, so text never sits on whatever
+     scrolls underneath. */
+  --color-bg-popover: #ffffff;
+  --color-border-popover: var(--color-rule);
+
+  /* Accent and status */
+  --color-accent-solid: var(--color-coal);
+  --color-accent-solid-hover: #3a3835;
+  --color-text-on-accent: #ffffff;
+  --color-accent-text: var(--color-ember-deep);
+  --color-danger-text: #b42318;
+  --color-danger-subtle: #fbeae7;
+
+  /* Controls and fields are white in both themes */
+  --color-bg-control: #ffffff;
+  --color-bg-control-hover: var(--color-panel);
+  --color-text-control: var(--color-coal);
+  --color-border-control: #d3d0cb;
+  --color-border-control-hover: #b9b5af;
+  --color-bg-field: #ffffff;
+  --color-text-field: var(--color-coal);
+  --color-text-field-secondary: var(--color-stone);
+  --color-border-field: #8a8680;
+  --color-border-field-focus: var(--color-coal);
+
+  /* The Braindock mark: the same navy tile and sky brain in both themes, with
+     a faint light edge so the tile holds against dark chrome. */
+  --color-bg-brand: var(--color-navy);
+  --color-text-brand: var(--color-sky);
+  --color-border-brand: rgb(255 255 255 / 0.14);
+
+  /* Buttons and nav items: pills in light, as design.md draws them. */
+  --radius-control: 9999px;
+
+  /* Motion. One curve for enters, exits and state changes (CSS has no
+     spring; this stands in for one). */
+  --ease-smooth: cubic-bezier(0.2, 0, 0, 1);
+  /* A newly saved card: fades in and rises 8px; only fades under reduced
+     motion. */
+  --animate-card-enter: card-enter 250ms var(--ease-smooth) both;
+  --animate-card-fade: card-fade 250ms var(--ease-smooth) both;
+
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  @keyframes card-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
-/* :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+/* Dark: the navy dashboard as it was, with the same roles. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg-page: #03060c;
+  --color-bg-chrome: rgb(5 15 29 / 0.56);
+  --color-border-chrome: rgb(255 255 255 / 0.2);
+  --color-bg-overlay: rgb(28 41 36 / 0.5);
+  --color-bg-selection: color-mix(in srgb, var(--color-sky) 35%, transparent);
+  --color-text-selection: #ffffff;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  --color-bg-surface: rgb(2 6 23 / 0.55);
+  --color-bg-subtle: rgb(255 255 255 / 0.08);
+  --color-bg-hover: rgb(255 255 255 / 0.1);
+  --color-bg-inset: rgb(255 255 255 / 0.04);
+  --color-bg-selected: rgb(255 255 255 / 0.16);
+  --color-bg-placeholder: rgb(255 255 255 / 0.3);
+  --color-bg-placeholder-strong: rgb(255 255 255 / 0.8);
+  --color-text-primary: #ffffff;
+  --color-text-secondary: rgb(255 255 255 / 0.72);
+  --color-text-on-selected: #ffffff;
+  --color-border-surface: rgb(255 255 255 / 0.15);
+  --color-border-surface-hover: rgb(255 255 255 / 0.3);
+  --color-border-inset: rgb(255 255 255 / 0.1);
+  --color-border-separator: rgb(255 255 255 / 0.2);
+  --color-border-focus: var(--color-sky-strong);
+  /* A step above the page, in the navy hue. */
+  --color-bg-popover: #0b1a2e;
+  --color-border-popover: rgb(255 255 255 / 0.15);
 
+  --color-accent-solid: #ffffff;
+  --color-accent-solid-hover: #e0f2fe;
+  --color-text-on-accent: #020617;
+  --color-accent-text: var(--color-sky);
+  --color-danger-text: #fecaca;
+  --color-danger-subtle: rgb(248 113 113 / 0.15);
+
+  --color-bg-control: #ffffff;
+  --color-bg-control-hover: var(--color-fog);
+  --color-text-control: var(--color-ink);
+  --color-border-control: var(--color-line);
+  --color-border-control-hover: rgb(36 75 61 / 0.3);
+  --color-bg-field: #ffffff;
+  --color-text-field: var(--color-ink);
+  --color-text-field-secondary: var(--color-muted);
+  --color-border-field: var(--color-line);
+  --color-border-field-focus: var(--color-pine);
+
+  --radius-control: 0.5rem;
+}
+
+/* A white sheet (dialog, empty state, sign-in form). In dark it keeps the
+   app's classic light palette; in light it already matches the page. Focus
+   and error colours here are darker than before so they pass on white. */
+[data-theme="dark"] [data-sheet] {
+  color-scheme: light;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: var(--color-fog);
+  --color-bg-hover: var(--color-fog);
+  --color-bg-inset: var(--color-fog);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-muted);
+  --color-border-surface: var(--color-line);
+  --color-border-surface-hover: rgb(36 75 61 / 0.3);
+  --color-border-inset: var(--color-line);
+  --color-border-separator: var(--color-line);
+  --color-border-focus: var(--color-pine);
+  --color-accent-solid: var(--color-pine);
+  --color-accent-solid-hover: var(--color-pine-deep);
+  --color-text-on-accent: #ffffff;
+  --color-accent-text: var(--color-pine);
+  --color-danger-text: #b91c1c;
+  --color-danger-subtle: #fee2e2;
+  /* White text on a 35% sky tint would vanish on white: solid sky, dark text. */
+  --color-bg-selection: var(--color-sky);
+  --color-text-selection: var(--color-ink);
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-bg-page);
+  color-scheme: light;
+  /* The card "generation" overlay (lib/ui-generation.css), per theme. */
+  --gen-line: #c4c1bb;
+  --gen-strong: #65635f;
+  --gen-ink: rgba(30, 29, 27, 0.16);
+  --gen-surface: #ffffff;
+  --gen-text: #1e1d1b;
+  --gen-muted: #65635f;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
+:root[data-theme="dark"] {
+  --gen-line: #5f7fa6;
+  --gen-strong: #bae6fd;
+  --gen-ink: rgba(224, 242, 254, 0.22);
+  --gen-surface: #0a1930;
+  --gen-text: #f8fbff;
+  --gen-muted: #93a8c4;
 }
-a:hover {
-  color: #535bf2;
+
+/* The landing page is always warm editorial, whatever the app theme. */
+:root:has(.landing) {
+  color-scheme: light;
+  background: var(--color-paper);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
   min-height: 100vh;
+  margin: 0;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+/* Page background for the dashboard, shared library and auth pages. */
+.app-shell {
+  background-color: var(--color-bg-page);
 }
 
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+[data-theme="dark"] .app-shell {
+  background-color: #f5f8ff;
+  background-image:
+    radial-gradient(95% 22% at 12% 57%, rgba(12, 39, 70, 0.78), transparent),
+    linear-gradient(
+      180deg,
+      #03060c 0%,
+      #0a1930 34%,
+      #12395f 58%,
+      #eaf2ff 84%,
+      #f8fbff 100%
+    );
+  background-repeat: no-repeat;
+  background-size: 100% max(100vh, 793px);
+  background-attachment: fixed;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
+/* Theme switch (theme/theme.ts): the browser's own cross-fade of the old and
+   new page snapshots. Opacity only, so it runs on the compositor and suits
+   reduced motion as well. */
+:root.theme-switch::view-transition-old(root),
+:root.theme-switch::view-transition-new(root) {
+  animation-duration: 250ms;
+  animation-timing-function: var(--ease-smooth);
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Bento / masonry: 2px row unit, items claim rows via inline grid-row-end. */
+.bento-grid {
+  grid-auto-rows: 2px;
+  grid-auto-flow: row dense;
+  row-gap: 0;
+  column-gap: 1rem;
+}
+
+.bento-item {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .bento-item-wide {
+    grid-column: span 2;
   }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
-} */
+}
+
+/* Buttons and inputs inherit the font from Tailwind's preflight. An unlayered
+   `font: inherit` here would override every text-size utility on them. */
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--color-border-focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: var(--color-text-selection);
+  background: var(--color-bg-selection);
+}
