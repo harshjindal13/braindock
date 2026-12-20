@@ -1,4 +1,5 @@
 import api from "../lib/axios";
+import { saveSession } from "../lib/session";
 
 type AuthPayload = {
   username: string;
@@ -8,17 +9,13 @@ type AuthPayload = {
 export const signupUser = async (data: AuthPayload) => {
   const res = await api.post("/v1/signup", data);
 
-  if (res.data.message === "Incorrect format")
-    throw new Error("Incorrect format");
-
   return res.data;
 };
 
 export const signinUser = async (data: AuthPayload) => {
   const res = await api.post("/v1/signin", data);
 
-  const jwt = res.data.token;
-  localStorage.setItem("token", jwt);
+  saveSession(res.data.token, data.username);
 
   return res.data;
   // Importand bcz: React Query internally uses returned data.

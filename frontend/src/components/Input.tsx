@@ -1,5 +1,5 @@
 import * as React from "react";
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import { cn } from "../lib/utils";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -7,22 +7,33 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ error, className, ...props }, ref) => {
+  ({ error, className, "aria-describedby": describedBy, ...props }, ref) => {
+    const errorId = useId();
+
     return (
       <div className="flex flex-col gap-1">
         <input
           ref={ref}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={
+            [describedBy, error && errorId].filter(Boolean).join(" ") ||
+            undefined
+          }
           className={cn(
-            "m-2 rounded border px-4 py-2 transition-colors outline-none",
+            "text-text-field placeholder:text-text-field-secondary bg-bg-field min-h-12 w-full rounded-lg border px-4 py-3 text-base sm:text-sm [color-scheme:light] transition-colors outline-none",
             error
-              ? "border-red-500 focus:border-red-500"
-              : "border-gray-300 focus:border-gray-500",
+              ? "border-danger-text focus:border-danger-text"
+              : "border-border-field focus:border-border-field-focus",
             className,
           )}
           {...props}
         />
 
-        {error && <p className="ml-2 text-sm text-red-500">{error}</p>}
+        {error && (
+          <p id={errorId} className="text-danger-text ml-2 text-sm">
+            {error}
+          </p>
+        )}
       </div>
     );
   },

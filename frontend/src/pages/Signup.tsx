@@ -6,21 +6,14 @@ import { useNavigate, Link } from "react-router";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { signupSchema, type SignupInput } from "../schemas/authSchema";
-
-/* 
-  shared Zod schema.
-  signupSchema = validation rules
-  SignupInput = TypeScript type inferred from Zod
-*/
-
-import { signupUser } from "../api/authApi"; // function that actually calls your backend.
+import { signupUser } from "../api/authApi";
+import { AuthShell } from "../components/AuthShell";
 import toast from "react-hot-toast";
 import axios from "axios";
 
 export const Signup = () => {
   const navigate = useNavigate();
 
-  // react-hook-form
   const {
     register,
     handleSubmit,
@@ -30,7 +23,6 @@ export const Signup = () => {
     resolver: zodResolver(signupSchema),
   });
 
-  // react-query mutation
   const signupMutation = useMutation({
     mutationFn: signupUser,
     onSuccess: () => {
@@ -39,10 +31,7 @@ export const Signup = () => {
     },
 
     onError: (error: unknown) => {
-      // This runs if backend fails.
-
       if (axios.isAxiosError(error)) {
-        // checks is this an Axios error?
         const status = error.response?.status;
         const data = error.response?.data;
 
@@ -54,15 +43,18 @@ export const Signup = () => {
           return;
         }
 
-        if (data?.error?.issues) {
-          data.error.issues.forEach((issue: any) => {
-            const fieldName = issue.path[0];
+        if (Array.isArray(data?.error?.issues)) {
+          data.error.issues.forEach(
+            (issue: { path: Array<string | number>; message: string }) => {
+              const fieldName = issue.path[0];
+              if (fieldName !== "username" && fieldName !== "password") return;
 
-            setError(fieldName, {
-              type: "manual",
-              message: issue.message,
-            });
-          });
+              setError(fieldName, {
+                type: "manual",
+                message: issue.message,
+              });
+            },
+          );
           return;
         }
       }
@@ -79,51 +71,65 @@ export const Signup = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-gray-200">
-      <form
-        onSubmit={handleSubmit(onSubmit)}
-        className="min-w-48 rounded-xl border bg-white p-8"
-      >
-        <Input
-          {...register("username")}
-          placeholder="username"
-          error={errors.username?.message}
-          // If Zod fails → this contains message.
-        />
-
-        <Input
-          {...register("password")}
-          type="password"
-          placeholder="password"
-          error={errors.password?.message}
-        />
-
-        <div className="flex justify-center pt-4">
+    <AuthShell>
+      <div>
+        <h1 className="font-display text-text-primary text-4xl leading-none">
+          Make it yours
+        </h1>
+        <p className="text-text-secondary mt-2 text-sm leading-6">
+          Create a home for the ideas you want to keep.
+        </p>
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5">
+          <div className="space-y-2">
+            <label
+              htmlFor="signup-username"
+              className="text-text-primary text-sm font-medium"
+            >
+              Username
+            </label>
+            <Input
+              id="signup-username"
+              {...register("username")}
+              placeholder="Choose a username"
+              autoComplete="username"
+              error={errors.username?.message}
+            />
+          </div>
+          <div className="space-y-2">
+            <label
+              htmlFor="signup-password"
+              className="text-text-primary text-sm font-medium"
+            >
+              Password
+            </label>
+            <Input
+              id="signup-password"
+              {...register("password")}
+              type="password"
+              placeholder="Create a password"
+              autoComplete="new-password"
+              error={errors.password?.message}
+            />
+          </div>
           <Button
+            type="submit"
             variant="primary"
             fullWidth
             loading={signupMutation.isPending}
           >
             Sign up
           </Button>
-        </div>
-
-        <div className="text-gray-dark text-md mx-2 py-2">
-          Already a user?{" "}
-          <Link to="/Signin" className="text-blue-link">
+        </form>
+        <p className="text-text-secondary mt-6 text-sm">
+          Already have an account?{" "}
+          <Link
+            to="/signin"
+            className="text-accent-text font-semibold underline-offset-4 hover:underline"
+          >
             Sign in
           </Link>
-        </div>
-      </form>
-
-      {/* <div className="bg-white rounded-xl border min-w-48 p-8">
-        <Input placeholder="Username" />
-        <Input placeholder="Password"/>
-
-        <div className="flex justify-center pt-4">
-          <Button loading={false} variant="primary" fullWidth={true} > Signup </Button>
-        </div>
-      </div> */}
-    </div>
+        </p>
+      </div>
+    </AuthShell>
   );
 };

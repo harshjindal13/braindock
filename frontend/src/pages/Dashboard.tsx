@@ -1,81 +1,214 @@
-import { Plus, Share } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { BookmarkPlus, Plus, Search, Share2 } from "lucide-react";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { BentoGrid, BentoItem } from "../components/BentoGrid";
 import { Sidebar } from "../components/Sidebar";
 import { CreateComponent } from "../components/CreateComponent";
-import { useEffect, useState } from "react";
 import useContent from "../hooks/useContent";
+import { CONTENT_QUERY_KEY } from "../lib/queryKeys";
+import type { ContentItem } from "../lib/content";
 import api from "../lib/axios";
+import { getToken } from "../lib/session";
 import toast from "react-hot-toast";
+
+type ContentFilter = "all" | "twitter" | "youtube";
 
 export function Dashboard() {
   const [modelOpen, setModelOpen] = useState(false);
-  const { content, refresh } = useContent();
+  const [activeFilter, setActiveFilter] = useState<ContentFilter>("all");
+  const [search, setSearch] = useState("");
+  const { content, error: contentError } = useContent();
+  const queryClient = useQueryClient();
+  // The card just saved from the dialog gets a one-time entrance; cards on
+  // load appear as they are.
+  const [savedLink, setSavedLink] = useState<string | null>(null);
+  const clearSavedLink = useCallback(() => setSavedLink(null), []);
 
-  useEffect(() => {
-    refresh();
-  }, [modelOpen]);
-  return (
+  // Filters and search only hide cards. Every card stays mounted, so the
+  // posts and videos it embeds never reload when they come back into view.
+  const query = search.trim().toLowerCase();
+  const isVisible = useCallback(
+    ({ type, title }: ContentItem) =>
+      (activeFilter === "all" || type === activeFilter) &&
+      title.toLowerCase().includes(query),
+    [activeFilter, query],
+  );
+  const visibleCount = useMemo(
+    () => content.filter(isVisible).length,
+    [content, isVisible],
+  );
+  const loadFailed = Boolean(contentError) && content.length === 0;
+
+  async function shareLibrary() {
+    try {
+      const res = await api.post(
+        "/v1/brain/share",
+        { share: true },
+        {
+          headers: {
+            Authorization: getToken() ?? "",
+          },
+        },
+      );
+
+      const hash: string | undefined =
+        res.data?.hash ??
+        (typeof res.data?.message === "string"
+          ? res.data.message.replace(/^\//, "")
+          : undefined);
+
+      if (!hash) {
+        toast.error("Could not generate share link.");
+        return;
+      }
+
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/share/${hash}`,
+      );
+      toast.success("Link copied to clipboard!");
+    } catch {
+      toast.error("Failed to generate share link.");
+    }
+  }
+
+  const deleteContent = useCallback(
+    async (link: string) => {
+      try {
+        await api.delete("/v1/content", {
+          data: { link },
+          headers: {
+            Authorization: getToken() ?? "",
+          },
+        });
+        toast.success("Saved content deleted.");
+        await queryClient.invalidateQueries({ queryKey: CONTENT_QUERY_KEY });
+      } catch {
+        toast.error("Failed to delete saved content.");
+      }
+    },
+    [queryClient],
+  );
+
+  const openCreate = () => setModelOpen(true);
+  const addSaveLabel = (
     <>
-      <Sidebar />
-      <div className="bg-gray-light ml-72 min-h-screen border-3 border-slate-200 p-4">
-        <CreateComponent open={modelOpen} onClose={() => setModelOpen(false)} />
-
-        <div className="flex justify-end gap-4">
-          <Button
-            variant="primary"
-            className="flex"
-            onClick={() => setModelOpen(true)}
-          >
-            <Plus size={17} /> Add Content
-          </Button>
-          <Button
-            onClick={async () => {
-              try {
-                const res = await api.post(
-                  "/v1/brain/share",
-                  {
-                    share: true,
-                  },
-                  {
-                    headers: {
-                      Authorization: localStorage.getItem("token") ?? "",
-                    },
-                  },
-                );
-
-                const hash: string | undefined =
-                  res.data?.hash ??
-                  (typeof res.data?.message === "string"
-                    ? res.data.message.replace(/^\//, "")
-                    : undefined);
-
-                if (!hash) {
-                  toast.error("Could not generate share link.");
-                  return;
-                }
-
-                const shareUrl = `${window.location.origin}/share/${hash}`;
-
-                await navigator.clipboard.writeText(shareUrl);
-
-                toast.success("Link copied to clipboard!");
-              } catch {
-                toast.error("Failed to generate share link.");
-              }
-            }}
-            variant="secondary"
-          >
-            <Share size={17} /> Share
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-start gap-3">
-          {content.map(({ type, link, title }) => (
-            <Card type={type} link={link} title={title} />
-          ))}
-        </div>
-      </div>
+      <Plus size={17} />
+      Add a save
     </>
+  );
+
+  return (
+    <div className="app-shell min-h-screen">
+      <Sidebar activeFilter={activeFilter} onFilterChange={setActiveFilter} />
+      <CreateComponent
+        open={modelOpen}
+        onClose={() => setModelOpen(false)}
+        onSaved={setSavedLink}
+      />
+
+      <main className="mx-auto min-h-screen max-w-[1440px] px-4 pt-32 pb-14 sm:px-7 sm:pt-24 lg:ml-62 lg:px-10 lg:pt-10">
+        <header className="border-border-separator flex flex-col gap-6 border-b pb-7 md:flex-row md:items-end md:justify-between">
+          <div>
+            <h1 className="font-display text-text-primary text-5xl leading-none tracking-tight sm:text-6xl">
+              Your library
+            </h1>
+            <p className="text-text-secondary mt-3 max-w-lg text-sm leading-6">
+              A considered collection of things worth keeping.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={shareLibrary}
+              title="Copy a shareable link to your library"
+            >
+              <Share2 size={16} />
+              Share library
+            </Button>
+            <Button
+              variant="primary"
+              onClick={openCreate}
+              title="Save a video or post to your library"
+            >
+              {addSaveLabel}
+            </Button>
+          </div>
+        </header>
+
+        <section aria-label="Saved content" className="pt-6">
+          <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-text-primary text-sm font-medium">
+              {visibleCount} {visibleCount === 1 ? "item" : "items"}
+              {search || activeFilter !== "all" ? " found" : " saved"}
+            </p>
+            <label className="relative block w-full sm:max-w-xs">
+              <Search
+                size={17}
+                aria-hidden="true"
+                className="text-text-field-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search your library"
+                aria-label="Search your library"
+                className="border-border-field bg-bg-field text-text-field placeholder:text-text-field-secondary focus:border-border-field-focus min-h-11 w-full rounded-lg border py-2.5 pr-4 pl-10 text-base [color-scheme:light] transition-colors outline-none sm:text-sm"
+              />
+            </label>
+          </div>
+
+          {loadFailed ? (
+            <p role="alert" className="text-text-secondary text-center text-sm">
+              Could not load your saved content. Please try again.
+            </p>
+          ) : (
+            <BentoGrid>
+              {content.map((item) => (
+                <BentoItem key={item.link} hidden={!isVisible(item)}>
+                  <Card
+                    type={item.type}
+                    link={item.link}
+                    title={item.title}
+                    entering={item.link === savedLink}
+                    onEntered={clearSavedLink}
+                    onDelete={deleteContent}
+                  />
+                </BentoItem>
+              ))}
+            </BentoGrid>
+          )}
+
+          {!loadFailed && visibleCount === 0 && (
+            <div
+              data-sheet
+              className="border-border-surface bg-bg-surface flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center"
+            >
+              <span className="bg-bg-subtle text-accent-text grid size-12 place-items-center rounded-xl">
+                <BookmarkPlus size={22} strokeWidth={1.7} />
+              </span>
+              <h2 className="font-display text-text-primary mt-4 text-3xl">
+                {search
+                  ? "Nothing matches that search"
+                  : "Start your collection"}
+              </h2>
+              <p className="text-text-secondary mt-2 max-w-sm text-sm leading-6">
+                {search
+                  ? "Try another title or switch to a different collection."
+                  : "Save a video or post you want to come back to. It will be here when you need it."}
+              </p>
+              {!search && (
+                <Button variant="primary" className="mt-5" onClick={openCreate}>
+                  <Plus size={17} />
+                  Add your first save
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }

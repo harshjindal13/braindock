@@ -4,34 +4,31 @@ import { cn } from "../lib/utils";
 interface SidebarItemsProps {
   text: string;
   icon: LucideIcon;
-  className?: string;
+  active?: boolean;
   onClick?: () => void;
-  // iconClassName?: string;
-  color?: string;
 }
 
 export const SidebarItems = ({
   text,
   icon: Icon,
-  className,
+  active = false,
   onClick,
-  // iconClassName,
-  color,
 }: SidebarItemsProps) => {
   return (
-    <div
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
       onClick={onClick}
       className={cn(
-        "mx-4 flex cursor-pointer items-center gap-3 p-2", //layout
-        "text-gray-600 hover:text-gray-900", // Default color
-        "rounded-lg transition-all hover:bg-gray-100", // hover effect
-        "max-w-200px w-full", //Sizing
-        className, // Allow external overrides
+        "rounded-control flex min-h-10 cursor-pointer items-center justify-center gap-2 px-3 text-xs font-medium whitespace-nowrap transition-colors sm:text-sm lg:justify-start lg:px-3",
+        active
+          ? "bg-bg-selected text-text-on-selected"
+          : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",
       )}
     >
-      <Icon size={22} fill={color} className={cn("shrink-0")} />
-
-      <span className="font-medium">{text}</span>
-    </div>
+      {/* Below 360px the three labels only fit without their icons. */}
+      <Icon size={17} strokeWidth={1.8} className="shrink-0 max-[359px]:hidden" />
+      {text}
+    </button>
   );
 };

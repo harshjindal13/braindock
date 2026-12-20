@@ -1,8 +1,16 @@
 import { z } from "zod";
 
 export const signupSchema = z.object({
-  username: z.string().min(3, "Username must be atleast 3 characters"),
-  password: z.string().min(6, "Password must be atleast 6 characters"),
+  username: z
+    .string()
+    .min(3, "Username must be atleast 3 char")
+    .max(100, "Username must be atmost 100 char"),
+  password: z
+    .string()
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$#!%*?&]{8,}$/,
+      "Password must contain uppercase, lowercase, numbers, and special characters",
+    ),
 });
 
 export const signinSchema = z.object({

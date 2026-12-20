@@ -1,32 +1,30 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import api from "../lib/axios";
+import { getToken } from "../lib/session";
+import { CONTENT_QUERY_KEY } from "../lib/queryKeys";
+import { type ContentItem, withContentTypes } from "../lib/content";
 
 export default function useContent() {
-  const [content, setContent] = useState([]);
-
-  function refresh() {
-    api
-      .get("/v1/content", {
-        headers: {
-          Authorization: localStorage.getItem("token"),
+  const query = useQuery({
+    queryKey: CONTENT_QUERY_KEY,
+    queryFn: async () => {
+      const response = await api.get<{ content: ContentItem[] }>(
+        "/v1/content",
+        {
+          headers: {
+            Authorization: getToken() ?? "",
+          },
         },
-      })
-      .then((res) => {
-        setContent(res.data.content);
-      });
-  }
+      );
 
-  useEffect(() => {
-    refresh();
+      return withContentTypes(response.data.content);
+    },
+    refetchInterval: 10_000,
+  });
 
-    let interval = setInterval(() => {
-      refresh();
-    }, 10 * 1000);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, []);
-
-  return { content, refresh };
+  return {
+    content: query.data ?? [],
+    error: query.error,
+    isLoading: query.isLoading,
+  };
 }
