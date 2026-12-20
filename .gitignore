@@ -1,0 +1,45 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+
+# Secrets (keep only *.example files)
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+atlas-credentials.env
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# AI agent tooling (reinstallable; skills-lock.json is committed)
+.agents/
+.devin/
+.claude/skills/
+.claude/settings.local.json
+
+# Local design reference material
+frontend/hero-show-design-ispo/
+frontend/guide.md
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.local

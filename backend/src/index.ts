@@ -26,7 +26,7 @@ app.post("/api/v1/signup", async (req, res) => {
 		// This flattens the errors into a simple key-value object
 		// const errorMessages = parsedDataWithSuccess.error.flatten().fieldErrors;
 
-		res.json({
+		res.status(400).json({
 			message: "Incorrect format",
 
 			// lets user know the exact reason for the error
@@ -144,7 +144,35 @@ app.get("/api/v1/content", userMiddleware, async (req, res) => {
 	});
 });
 
-app.delete("/api/v1/content", userMiddleware, async (req, res) => {});
+app.delete("/api/v1/content", userMiddleware, async (req, res) => {
+	const link = req.body?.link;
+	if (typeof link !== "string" || !link) {
+		return res.status(400).json({
+			message: "A content link is required.",
+		});
+	}
+
+	try {
+		const deletedContent = await ContentModel.findOneAndDelete({
+			link,
+			userId: req.userId as string,
+		});
+
+		if (!deletedContent) {
+			return res.status(404).json({
+				message: "Saved content was not found.",
+			});
+		}
+
+		return res.json({
+			message: "Content deleted",
+		});
+	} catch {
+		return res.status(500).json({
+			message: "Internal Server Error",
+		});
+	}
+});
 
 app.post("/api/v1/brain/share", userMiddleware, async (req, res) => {
 	const share = req.body.share;
