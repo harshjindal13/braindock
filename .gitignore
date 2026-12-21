@@ -26,6 +26,9 @@ pnpm-debug.log*
 .devin/
 .claude/skills/
 .claude/settings.local.json
+.claude/
+DEPLOY.md
+git_pr.md
 
 # Local design reference material
 frontend/hero-show-design-ispo/
