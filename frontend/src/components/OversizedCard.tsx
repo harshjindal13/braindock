@@ -23,6 +23,7 @@ const OversizedCardComponent = ({
   onDelete,
 }: OversizedCardProps) => {
   const shownTitle = (title ?? "").slice(0, TITLE_LIMIT);
+  const canDelete = Boolean(id && onDelete);
 
   return (
     <article className="border-border-surface bg-bg-surface flex min-w-0 flex-col overflow-hidden rounded-xl border dark:shadow-lg dark:shadow-black/10 dark:backdrop-blur-xl">
@@ -55,7 +56,8 @@ const OversizedCardComponent = ({
       <div className="border-border-inset bg-bg-inset mt-auto border-t px-5 py-4">
         <p className="text-text-secondary text-sm leading-6">
           This item is too large to show. Its title was shortened, and its link
-          and preview are hidden. You can delete it.
+          and preview are hidden.
+          {canDelete && " You can delete it."}
         </p>
       </div>
     </article>

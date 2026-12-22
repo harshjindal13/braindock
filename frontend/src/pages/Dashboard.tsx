@@ -75,7 +75,10 @@ export function Dashboard() {
   }
 
   // An item is deleted by its link. An oversized item has none, so it is
-  // deleted by its id instead.
+  // deleted by its id instead. This needs DELETE /v1/content to accept
+  // `{ id }` (the item's _id, scoped to the signed-in user) as well as
+  // `{ link }`; until the server does, deleting an oversized item fails and
+  // shows the error toast below.
   const removeContent = useCallback(
     async (target: { link: string } | { id: string }) => {
       try {
