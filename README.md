@@ -90,16 +90,18 @@ A video in Watch Later. A thread lost in your likes. A link you sent to yourself
 
 | Area | What you get |
 |---|---|
-| **Accounts** | Sign up with just a username and a password. Passwords are hashed with bcrypt, and a signed JWT identifies you on every request |
+| **Accounts** | Sign up with just a username and a password. Passwords are hashed with bcrypt (cost 12), and a signed JWT identifies you on every request |
+| **Abuse protection** | Sign-in is limited per IP, per account and per IP-and-account, sign-up is limited per IP, and the public share page is limited per IP. Over a limit the API answers `429`, and the sign-in and sign-up pages say how long to wait |
+| **Limits** | Up to 1,000 saves per account. A name can be up to 200 characters and a link up to 2,048 (`http` or `https` only). Saves from before these limits that are larger are shown shortened, with a warning card, and can still be deleted |
 | **Validation** | Forms are checked with zod in the browser and again on the server, with errors shown next to the field they belong to |
 | **Sessions** | `/dashboard` is protected. If the server rejects your token, the app signs you out with a "session expired" message. Logging out also clears every cached query, so the next person on that browser never sees your library |
 | **Always fresh** | Your library refreshes in the background every 10 seconds, and straight after you add or delete a save |
 | **Reliable embeds** | Pulse skeletons while videos and posts load. X posts load only as they approach the screen, and a post that cannot load within 10 seconds is replaced by a fallback that links to the original. A link the app cannot read gets the same fallback |
 | **Smooth filtering** | Filters and search hide cards instead of removing them, so videos and posts never reload when you switch views |
 | **Smart sources** | The source is read from each link's hostname (`youtube.com`, `youtu.be`, `x.com`, `twitter.com`), so a save always gets the right embed |
-| **Light and dark themes** | Follows your system until you pick one. Your choice is remembered, applied before the first paint (no flash), synced across tabs, and switched with a 250 ms cross-fade |
-| **Responsive layout** | A sidebar on desktop and a compact top bar on phones |
-| **Accessibility** | A skip link, labelled fields, a proper modal dialog (Escape closes it and focus returns to where you were), and support for reduced motion |
+| **Light and dark themes** | Follows your system until you pick one. Your choice is remembered, applied before the first paint (no flash), synced across tabs, and switched with a 250 ms cross-fade (in browsers that support view transitions; others switch instantly) |
+| **Responsive layout** | A sidebar on large screens (1024 px and up) and a compact top bar on smaller ones |
+| **Accessibility** | A skip link on the landing page, labelled form fields, a modal dialog (focus moves into it, Tab and Shift+Tab stay inside it, Escape closes it and focus returns to the button that opened it), and support for reduced motion |
 | **Landing page** | A pausable animated product demo, the feature grid, a how-it-works section and an FAQ |
 
 > [!NOTE]
@@ -220,12 +222,17 @@ braindock/
 │   ├── src/
 │   │   ├── index.ts                App setup and every /api/v1 route
 │   │   ├── middleware.ts           userMiddleware: verifies the JWT, sets req.userId
+│   │   ├── signinRateLimit.ts      Sign-in and sign-up attempt limits
+│   │   ├── rateLimit.ts            Per-IP limit for the public share page
+│   │   ├── passwordHash.ts         bcrypt cost, dummy hash and the sign-up hashing queue
+│   │   ├── errorHandling.ts        Generic JSON errors and 404, safe error logging
 │   │   ├── config/db.ts            MongoDB connection
 │   │   ├── model/content.ts        User, Content and Link schemas (Mongoose)
 │   │   ├── validation/user.ts      zod schemas for sign-up and sign-in
-│   │   ├── utils.ts                random(): makes share-link hashes
+│   │   ├── validation/content.ts   zod schema and limits for saving content
+│   │   ├── utils.ts                random(): older share-link helper, no longer used
 │   │   └── override.ts             Adds userId to Express's Request type
-│   ├── .env.example                PORT, MONGO_URL, JWT_PASSWORD
+│   ├── .env.example                PORT, MONGO_URL, JWT_PASSWORD, TRUST_PROXY_HOPS (optional)
 │   ├── package.json
 │   └── tsconfig.json
 │
@@ -235,10 +242,12 @@ braindock/
 │   │   ├── main.tsx                Providers: TanStack Query, router, toasts
 │   │   ├── App.tsx                 Routes
 │   │   ├── api/authApi.ts          Sign-up and sign-in calls
-│   │   ├── lib/                    axios client, session, query keys, link parsing, X loader
+│   │   ├── lib/                    axios client, session, query keys, link parsing, X loader,
+│   │   │                           page loading (pagination.ts), generation animation scripts
 │   │   ├── hooks/                  useContent, useLogout and small UI hooks
 │   │   ├── pages/                  Landing, Signin, Signup, Dashboard, SharedBrain
-│   │   ├── components/             Card, embeds, save dialog, sidebar, account menu, skeletons
+│   │   ├── components/             Card, embeds, save dialog, sidebar, account menu, skeletons,
+│   │   │                           OversizedCard
 │   │   │   └── landing/            Landing-page sections and the animated demo
 │   │   ├── schemas/authSchema.ts   zod schemas for the auth forms
 │   │   ├── theme/                  Light and dark theme store
@@ -310,12 +319,13 @@ sequenceDiagram
     U->>FE: Fill in the sign-up form
     FE->>FE: Validate with zod (signupSchema)
     FE->>API: POST /api/v1/signup
-    API->>API: Validate again, hash the password with bcrypt
+    API->>API: Validate again, check the sign-up limit, hash the password with bcrypt
     API->>DB: Create the user
-    API-->>FE: 200 User signed up (411 if the username is taken)
+    API-->>FE: 200, the same message whether or not the name was taken
     FE->>U: Toast, then go to /signin
     U->>FE: Sign in
     FE->>API: POST /api/v1/signin
+    API->>API: Check the sign-in limit
     API->>DB: Find the user, compare the password
     API-->>FE: 200 with a JWT that holds the user id
     FE->>FE: saveSession stores the token and username
@@ -333,16 +343,17 @@ sequenceDiagram
     participant DB as MongoDB
 
     D->>Q: useContent() with the key content
-    Q->>API: GET /api/v1/content with the token
+    Q->>API: GET /api/v1/content?limit=20&offset=0 with the token
     API->>API: userMiddleware verifies the JWT
-    API->>DB: Find saves for this user id
-    API-->>Q: 200 with the list of saves
+    API->>DB: Find one page of saves for this user id
+    API-->>Q: 200 with a page of saves and nextOffset
+    Note over Q,API: Repeats with offset=nextOffset until it is null
     Q-->>D: Saves, each source read from its link
     Note over Q,API: Refetches every 10 seconds
     D->>API: POST /api/v1/content with title, link and type
     API-->>D: 200 Content added
     D->>Q: Invalidate content, so the list refetches
-    D->>API: DELETE /api/v1/content with the link
+    D->>API: DELETE /api/v1/content with the link (the id for an oversized item)
     API-->>D: 200 Content deleted (404 if it was not found)
     D->>Q: Invalidate content again
 ```
@@ -364,7 +375,7 @@ sequenceDiagram
     D->>D: Copy origin/share/hash to the clipboard
     O-->>V: Send the link
     V->>S: Open /share/:shareLink
-    S->>API: GET /api/v1/brain/:shareLink (no token)
+    S->>API: GET /api/v1/brain/:shareLink (no token), one page at a time
     API-->>S: Username and saves
     S->>V: Show the library, read-only
 ```
@@ -402,11 +413,11 @@ The token and username live in `localStorage` (`lib/session.ts`). The API has no
 | `POST` | `/api/v1/signin` | | Sign in and receive a token |
 | `GET` | `/api/v1/content` | 🔒 | List your saves |
 | `POST` | `/api/v1/content` | 🔒 | Add a save |
-| `DELETE` | `/api/v1/content` | 🔒 | Delete a save by its link |
+| `DELETE` | `/api/v1/content` | 🔒 | Delete a save by its link or id |
 | `POST` | `/api/v1/brain/share` | 🔒 | Turn sharing on (returns the hash) or off |
 | `GET` | `/api/v1/brain/:shareLink` | | Read a shared library |
 
-🔒 Requires a token. Without a valid one these endpoints answer `401 { "message": "Unauthorized" }`. A token whose payload is not an object gets `403 { "message": "You are not logged in" }`.
+🔒 Requires a token. Without a valid one these endpoints answer `401 { "message": "Unauthorized" }`. A token whose payload is not an object gets `403 { "message": "You are not logged in" }`. Sign-in, sign-up and the public share page are rate limited: see [Rate limits](#rate-limits).
 
 <details>
 <summary><b>POST</b> <code>/api/v1/signup</code>: create an account</summary>
@@ -422,15 +433,16 @@ The token and username live in `localStorage` (`lib/session.ts`). The API has no
 | Field | Rules |
 |---|---|
 | `username` | 3 to 100 characters |
-| `password` | At least 8 characters, with an uppercase letter, a lowercase letter, a number and one of `@ $ # ! % * ? &`. Only letters, numbers and those symbols are allowed |
+| `password` | 8 to 72 characters, with an uppercase letter, a lowercase letter, a number and one of `@ $ # ! % * ? &`. Only letters, numbers and those symbols are allowed |
 
 **Responses**
 
 | Status | Body |
 |---|---|
-| `200` | `{ "message": "User signed up" }` |
-| `400` | `{ "message": "Incorrect format", "error": { "issues": [ ... ] } }` (zod's error) |
-| `411` | `{ "message": "User already exists" }` |
+| `200` | `{ "message": "If registration can be completed, you can sign in." }`. The same answer is sent when the username is already taken, so the API does not reveal which usernames exist |
+| `400` | `{ "message": "Incorrect format", "errors": { "password": ["..."] } }` (the same shape as sign-in and saving content) |
+| `429` | `{ "message": "Too many sign-up attempts. Try again later.", "retryAfterSeconds": 3598 }`, with a `Retry-After` header |
+| `503` | `{ "message": "The server is busy. Try again in a few seconds." }`, with `Retry-After: 5`. Too many passwords were being hashed at once |
 
 </details>
 
@@ -451,9 +463,10 @@ The token and username live in `localStorage` (`lib/session.ts`). The API has no
 |---|---|
 | `200` | `{ "message": "User signed in", "token": "<jwt>" }` |
 | `400` | `{ "message": "Incorrect format", "errors": { "password": ["..."] } }` |
-| `401` | `{ "message": "Invalid username or password" }` |
+| `401` | `{ "message": "Invalid username or password" }`. The same answer, and the same work, whether or not the username exists |
+| `429` | `{ "message": "Too many sign-in attempts. Try again later.", "retryAfterSeconds": 900 }`, with a `Retry-After` header |
 
-The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id>" }`.
+The username is 3 to 100 characters and the password 8 to 256. The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id>" }`. Accounts created with the old, cheaper password hash are upgraded to the current one the next time they sign in.
 
 </details>
 
@@ -461,6 +474,13 @@ The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id
 <summary><b>GET</b> <code>/api/v1/content</code> 🔒: list your saves</summary>
 
 <br />
+
+Saves come back one page at a time, oldest first.
+
+| Query parameter | Rules |
+|---|---|
+| `limit` | 1 to 20. Defaults to 20 |
+| `offset` | 0 to 10000. Defaults to 0 |
 
 **Response `200`**
 
@@ -473,14 +493,16 @@ The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id
       "link": "https://www.youtube.com/watch?v=zjkBMFhNj_g",
       "type": "youtube",
       "tags": [],
-      "userId": { "_id": "6650f1a2c3d4e5f6a7b8c9d0", "username": "maya" },
-      "__v": 0
+      "userId": "6650f1a2c3d4e5f6a7b8c9d0"
     }
-  ]
+  ],
+  "nextOffset": 20
 }
 ```
 
-`userId` is populated with the owner's username.
+`nextOffset` is the `offset` for the next page, or `null` on the last page. The web app keeps asking until it gets `null`. A save made before the current size limits that is too large is returned with `"oversized": true`, any of `title`, `link` and `type` that is over its limit cut to the limit, and its `link` set to `""`. Nothing stored is changed.
+
+An out-of-range `limit` or `offset` returns `400 { "message": "Invalid pagination parameters." }`.
 
 </details>
 
@@ -501,17 +523,20 @@ The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id
 
 | Field | Meaning |
 |---|---|
-| `title` | The name you give the save. Search matches against it |
-| `link` | The URL of the video or post |
-| `type` | `"youtube"` or `"twitter"`. The app also reads the source from the link itself |
+| `title` | The name you give the save. 1 to 200 characters. Search matches against it |
+| `link` | The URL of the video or post. An `http://` or `https://` URL of at most 2,048 characters |
+| `type` | `"youtube"` or `"twitter"` (1 to 50 characters). The app also reads the source from the link itself |
 
 **Responses**
 
 | Status | Body |
 |---|---|
 | `200` | `{ "message": "Content added" }` |
-| `409` | `{ "message": "This link is already saved." }` (when MongoDB reports a duplicate key) |
+| `400` | `{ "message": "<the first problem>", "errors": { "link": ["..."] } }` |
+| `409` | `{ "message": "Your library is full (1000 saved items). Delete something to save more.", "limit": 1000 }`. Only saving is blocked: you can still read and delete |
 | `500` | `{ "message": "Internal Server Error" }` |
+
+The same link can be saved more than once.
 
 </details>
 
@@ -526,14 +551,20 @@ The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id
 { "link": "https://www.youtube.com/watch?v=zjkBMFhNj_g" }
 ```
 
-Only your own save with that link is deleted.
+Or, for a save that has no usable link (an oversized one), send its id instead:
+
+```json
+{ "id": "66a1b2c3d4e5f6a7b8c9d0e0" }
+```
+
+Only your own save is deleted. If both are sent, a valid `id` is used.
 
 **Responses**
 
 | Status | Body |
 |---|---|
 | `200` | `{ "message": "Content deleted" }` |
-| `400` | `{ "message": "A content link is required." }` |
+| `400` | `{ "message": "A content link or id is required." }` |
 | `404` | `{ "message": "Saved content was not found." }` |
 | `500` | `{ "message": "Internal Server Error" }` |
 
@@ -552,8 +583,8 @@ Only your own save with that link is deleted.
 
 | `share` | Response `200` |
 |---|---|
-| `true` | `{ "hash": "k3x9q2m7tz" }`. Calling it again returns the **same** hash, so your link stays stable |
-| `false` | `{ "message": "Link Removed" }`. The old link stops working, and turning sharing on again creates a new hash |
+| `true` | `{ "hash": "GbkwWVMo7Rzx5CNoGUVq3zTKjnzDsgUcaL3ezr1EVIw" }` (43 characters from a 256-bit random value). Calling it again returns the **same** hash, so your link stays stable |
+| `false` | `{ "message": "Link Removed" }`. The old link stops working, and turning sharing on again creates a new hash. Links made before this format existed keep their old 10-character hash until you do this |
 
 The web app turns sharing on and copies `<site>/share/<hash>` to the clipboard. Turning it off is currently available through the API only.
 
@@ -564,7 +595,7 @@ The web app turns sharing on and copies `<site>/share/<hash>` to the clipboard. 
 
 <br />
 
-No token needed.
+No token needed. Saves come back 20 at a time, oldest first. Pass `?offset=20`, `?offset=40` and so on (0 to 10000) for later pages.
 
 **Response `200`**
 
@@ -577,15 +608,20 @@ No token needed.
       "title": "Intro to large language models",
       "link": "https://www.youtube.com/watch?v=zjkBMFhNj_g",
       "type": "youtube",
-      "tags": [],
-      "userId": "6650f1a2c3d4e5f6a7b8c9d0",
-      "__v": 0
+      "tags": []
     }
-  ]
+  ],
+  "nextOffset": 20
 }
 ```
 
-An unknown hash returns `411 { "message": "Sorry incorrect input" }`.
+`nextOffset` is `null` on the last page. Oversized saves are flagged and blanked the same way as in `GET /api/v1/content`.
+
+| Status | Body |
+|---|---|
+| `400` | `{ "message": "Invalid pagination offset." }` |
+| `411` | `{ "message": "Sorry incorrect input" }` for an unknown hash |
+| `429` | `{ "message": "Too many requests. Try again later.", "retryAfterSeconds": 41 }`, with a `Retry-After` header |
 
 </details>
 
@@ -594,13 +630,31 @@ An unknown hash returns `411 { "message": "Sorry incorrect input" }`.
 | Status | Meaning in this API |
 |---|---|
 | `200` | Success |
-| `400` | The body failed validation, or a required field is missing |
+| `400` | The body or a query parameter failed validation, or a required field is missing |
 | `401` | Missing or invalid token, or a wrong username or password at sign-in |
 | `403` | The token is valid but does not carry a user id |
-| `404` | The save you tried to delete does not exist |
-| `409` | MongoDB reported a duplicate key while saving |
-| `411` | Sign-up: the username is taken. Shared library: the share link does not exist |
-| `500` | Unexpected server error |
+| `404` | The save you tried to delete does not exist, or the route does not exist (`{ "message": "Not found" }`) |
+| `409` | Saving: the library already holds 1,000 saves |
+| `411` | Shared library: the share link does not exist |
+| `429` | A rate limit was hit. See `Retry-After` and `retryAfterSeconds` |
+| `500` | Unexpected server error. The body is always the generic `{ "message": "Internal Server Error" }`, never a stack trace |
+| `503` | Sign-up: too many passwords are being hashed at once |
+
+A request the server cannot read at all, such as malformed JSON, gets `{ "message": "Invalid request" }`.
+
+### Rate limits
+
+Limits are counted in the server's memory, so they reset when it restarts. A blocked request is not counted, so hammering a blocked endpoint does not extend the wait.
+
+| Endpoint | Limit | Counted per |
+|---|---|---|
+| `POST /api/v1/signin` | 5 wrong attempts in 15 minutes | IP address and username |
+| | 30 wrong attempts in 15 minutes | IP address |
+| | 50 wrong attempts in 15 minutes | username, from any IP address |
+| `POST /api/v1/signup` | 10 sign-ups per hour | IP address |
+| `GET /api/v1/brain/:shareLink` | 120 requests per minute | IP address |
+
+A correct password does not use up a sign-in attempt. Behind a reverse proxy, set `TRUST_PROXY_HOPS` (see [the backend variables](#2-start-the-backend)), otherwise every visitor looks like the proxy and shares one limit.
 
 ### Try it with curl
 
@@ -622,7 +676,7 @@ TOKEN="paste-the-token-here"
 curl -X POST "$API/content" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
   -d '{"title":"Intro to large language models","link":"https://www.youtube.com/watch?v=zjkBMFhNj_g","type":"youtube"}'
 
-# 4. List your saves
+# 4. List your saves (the first 20; add ?offset=20 for the next page)
 curl "$API/content" -H "Authorization: Bearer $TOKEN"
 
 # 5. Turn sharing on, then read the library as a visitor would
@@ -657,7 +711,7 @@ erDiagram
     }
     LINK {
         ObjectId _id PK
-        string hash "10 characters"
+        string hash "43 characters, unique"
         ObjectId userId FK "unique"
     }
 ```
@@ -665,8 +719,8 @@ erDiagram
 | Collection | Model | Notes |
 |---|---|---|
 | `users` | `UserModel` | `username` is unique. `password` holds the bcrypt hash, never the password |
-| `contents` | `ContentModel` | One document per save. `userId` must point at an existing user |
-| `links` | `LinkModel` | At most one per user (`userId` is unique). `hash` is the public part of the share URL |
+| `contents` | `ContentModel` | One document per save. `userId` must point at an existing user. `title` is at most 200 characters, `link` 2,048 and `type` 50. Indexed on `userId` and `_id` |
+| `links` | `LinkModel` | At most one per user (`userId` is unique). `hash` is the public part of the share URL and has a unique index |
 
 ---
 
@@ -678,11 +732,11 @@ Every request goes through one axios instance, and the library itself is one Tan
 |---|---|---|
 | Sign up | `pages/Signup.tsx` → `signupUser()` in `api/authApi.ts` | `POST /v1/signup` |
 | Sign in | `pages/Signin.tsx` → `signinUser()`, which also calls `saveSession()` | `POST /v1/signin` |
-| Load the library (polls every 10 s) | `hooks/useContent.tsx` → `useQuery` with the key `["content"]` | `GET /v1/content` |
+| Load the library (polls every 10 s) | `hooks/useContent.tsx` → `useQuery` with the key `["content"]`, which loads every page | `GET /v1/content?limit=20&offset=…` |
 | Add a save | `components/CreateComponent.tsx` → `useMutation`, then invalidate `["content"]` | `POST /v1/content` |
-| Delete a save | `pages/Dashboard.tsx` → `deleteContent()`, then invalidate `["content"]` | `DELETE /v1/content` |
+| Delete a save | `pages/Dashboard.tsx` → `deleteContent()` (by link) or `deleteOversizedContent()` (by id), then invalidate `["content"]` | `DELETE /v1/content` |
 | Share the library | `pages/Dashboard.tsx` → `shareLibrary()`, then copy the link | `POST /v1/brain/share` |
-| Open a shared library | `pages/SharedBrain.tsx` → `api.get()` | `GET /v1/brain/:shareLink` |
+| Open a shared library | `pages/SharedBrain.tsx` → `api.get()` for each page | `GET /v1/brain/:shareLink?offset=…` |
 
 **The client** (`frontend/src/lib/axios.ts`) sets the base URL and watches for rejected tokens:
 
@@ -704,7 +758,8 @@ api.interceptors.response.use(undefined, (error) => {
 **Reads** use `useQuery`, and **writes** use `useMutation` and then invalidate the cache (simplified from `useContent.tsx` and `CreateComponent.tsx`):
 
 ```ts
-// Read: cached under ["content"], refetched every 10 seconds
+// Read: cached under ["content"], refetched every 10 seconds.
+// (The real hook loops over pages until nextOffset is null; see lib/pagination.ts.)
 const { data } = useQuery({
   queryKey: CONTENT_QUERY_KEY,
   queryFn: async () => {
@@ -768,6 +823,7 @@ You should see `MONGODB CONNECTED SUCCESSFULLY` and `Server started on PORT: 500
 | `PORT` | | `5000` | Port the API listens on (defaults to 5000) |
 | `MONGO_URL` | ✅ | `mongodb://localhost:27017/brainly` | MongoDB connection string. For Atlas: `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<db>` |
 | `JWT_PASSWORD` | ✅ | a long random string | Secret used to sign tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `TRUST_PROXY_HOPS` | | `1` | How many reverse proxies sit in front of the API. The rate limits use the client's IP address, so behind a proxy leave this unset and every visitor shares one limit. If nothing sits in front of the API, leave it unset: trusting `X-Forwarded-For` then lets anyone choose their own IP address |
 
 ### 3. Start the frontend
 
@@ -808,6 +864,7 @@ Open **http://localhost:5173**, register, and save your first link.
 | You are signed out with "Your session has expired" | The API rejected your token, for example because `JWT_PASSWORD` changed. Sign in again |
 | Backend changes do not show up | `npm run dev` compiles only once. Run `npx tsc -b --watch` in another terminal so nodemon restarts on every change |
 | A port is already in use | Stop the other process, or change `PORT` (and update `VITE_API_URL` to match) |
+| Sign-in or sign-up says "Too many attempts" | A rate limit was hit. Wait for the time shown (sign-in limits last 15 minutes, sign-up one hour), or restart the backend while developing. Behind a proxy, check `TRUST_PROXY_HOPS` |
 
 ---
 

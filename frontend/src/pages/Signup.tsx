@@ -8,6 +8,7 @@ import { Input } from "../components/Input";
 import { signupSchema, type SignupInput } from "../schemas/authSchema";
 import { signupUser } from "../api/authApi";
 import { AuthShell } from "../components/AuthShell";
+import { applyServerFieldErrors } from "../lib/fieldErrors";
 import toast from "react-hot-toast";
 import axios from "axios";
 
@@ -64,26 +65,7 @@ export const Signup = () => {
           return;
         }
 
-        if (status === 411) {
-          setError("username", {
-            type: "manual",
-            message: "User already exists",
-          });
-          return;
-        }
-
-        if (Array.isArray(data?.error?.issues)) {
-          data.error.issues.forEach(
-            (issue: { path: Array<string | number>; message: string }) => {
-              const fieldName = issue.path[0];
-              if (fieldName !== "username" && fieldName !== "password") return;
-
-              setError(fieldName, {
-                type: "manual",
-                message: issue.message,
-              });
-            },
-          );
+        if (applyServerFieldErrors(data, ["username", "password"], setError)) {
           return;
         }
       }
