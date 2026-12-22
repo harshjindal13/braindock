@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import express, { type ErrorRequestHandler } from "express";
+import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -10,14 +10,19 @@ import bcrypt from "bcrypt";
 import { connectDB } from "./config/db.js";
 import { UserModel, ContentModel, LinkModel } from "./model/content.js";
 import { reqBody, reqBodySignin } from "./validation/user.js";
+import { reqBodyContent, MAX_ITEMS_PER_USER } from "./validation/content.js";
 import { userMiddleware } from "./middleware.js";
 import { reserveSigninAttempt } from "./signinRateLimit.js";
+import { errorHandler, notFoundHandler } from "./errorHandling.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(express.json());
+// cors() goes first so that errors raised by express.json() (malformed JSON,
+// 413 payload too large) are still sent with CORS headers. Otherwise the
+// browser hides the response and the user only sees a network error.
 app.use(cors());
+app.use(express.json());
 env.config();
 
 // Sign-in limits are keyed on req.ip. Behind a reverse proxy that is the
@@ -134,16 +139,37 @@ app.post("/api/v1/signin", async (req, res) => {
 });
 
 app.post("/api/v1/content", userMiddleware, async (req, res) => {
+	const parsedData = reqBodyContent.safeParse(req.body);
+
+	if (!parsedData.success) {
+		return res.status(400).json({
+			// The first problem, so the dialog's error toast says what to fix.
+			message: parsedData.error.issues[0]?.message ?? "Incorrect format",
+			errors: parsedData.error.flatten().fieldErrors,
+		});
+	}
+
+	const { title, link, type } = parsedData.data;
+	const userId = req.userId as string;
+
 	try {
-		const link = req.body.link;
-		const type = req.body.type;
+		// Only creating is capped. Reading and deleting stay open to accounts
+		// that are already over the limit. The count and the insert are two
+		// steps, so simultaneous requests can overshoot the cap by a few items.
+		const savedCount = await ContentModel.countDocuments({ userId });
+
+		if (savedCount >= MAX_ITEMS_PER_USER) {
+			return res.status(409).json({
+				message: `Your library is full (${MAX_ITEMS_PER_USER} saved items). Delete something to save more.`,
+				limit: MAX_ITEMS_PER_USER,
+			});
+		}
 
 		await ContentModel.create({
 			link,
 			type,
-			title: req.body.title,
-			//@ts-ignore
-			userId: req.userId!,
+			title,
+			userId,
 			tags: [],
 		});
 
@@ -299,29 +325,9 @@ app.get("/api/v1/brain/:shareLink", async (req, res) => {
 	});
 });
 
-// Final error handler: without it Express's default handler puts err.stack
-// in the response whenever NODE_ENV is not "production". Reply with a generic
-// JSON message instead, and log the same text Express's own logger would
-// (only the stack, never the error object, which can carry the request body).
-const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
-	if (res.headersSent) {
-		return next(err);
-	}
-
-	if (req.app.get("env") !== "test") {
-		console.error(err?.stack || String(err));
-	}
-
-	// Use err.status, then err.statusCode, when in the 4xx/5xx range; else 500.
-	const status =
-		[err?.status, err?.statusCode].find(
-			(code) => typeof code === "number" && code >= 400 && code < 600,
-		) ?? 500;
-
-	res.status(status).json({
-		message: status < 500 ? "Invalid request" : "Internal Server Error",
-	});
-};
+// Unknown routes answer with generic JSON (see errorHandling.ts). This must
+// stay after every route and before the error handler.
+app.use(notFoundHandler);
 
 app.use(errorHandler);
 
