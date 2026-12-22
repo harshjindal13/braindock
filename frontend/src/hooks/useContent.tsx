@@ -8,16 +8,18 @@ export default function useContent() {
   const query = useQuery({
     queryKey: CONTENT_QUERY_KEY,
     queryFn: async () => {
-      const response = await api.get<{ content: ContentItem[] }>(
-        "/v1/content",
-        {
-          headers: {
-            Authorization: getToken() ?? "",
-          },
-        },
-      );
-
-      return withContentTypes(response.data.content);
+      const content: ContentItem[] = [];
+      let offset = 0;
+      let nextOffset: number | null = 0;
+      while (nextOffset !== null) {
+        const response = await api.get<{ content: ContentItem[]; nextOffset: number | null }>("/v1/content", {
+          params: { limit: 20, offset }, headers: { Authorization: getToken() ?? "" },
+        });
+        content.push(...response.data.content);
+        nextOffset = response.data.nextOffset;
+        if (nextOffset !== null) offset = nextOffset;
+      }
+      return withContentTypes(content);
     },
     refetchInterval: 10_000,
   });

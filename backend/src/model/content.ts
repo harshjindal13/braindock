@@ -6,10 +6,10 @@ const UserSchema = new Schema({
 });
 
 const ContentSchema = new Schema({
-	title: String,
-	link: String,
+	title: { type: String, maxlength: 200 },
+	link: { type: String, maxlength: 2048 },
 	tags: [{ type: mongoose.Types.ObjectId, ref: "Tag" }],
-	type: String,
+	type: { type: String, maxlength: 50 },
 	userId: {
 		type: mongoose.Types.ObjectId,
 		ref: "user",
@@ -27,6 +27,8 @@ const ContentSchema = new Schema({
 		},
 	},
 });
+
+ContentSchema.index({ userId: 1, _id: 1 });
 
 const LinkSchema = new Schema({
 	hash: String,

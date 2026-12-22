@@ -1,4 +1,5 @@
-import express from "express";
+import { randomBytes } from "node:crypto";
+import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -10,7 +11,7 @@ import { connectDB } from "./config/db.js";
 import { UserModel, ContentModel, LinkModel } from "./model/content.js";
 import { reqBody, reqBodySignin } from "./validation/user.js";
 import { userMiddleware } from "./middleware.js";
-import { random } from "./utils.js";
+import { allowSigninAttempt } from "./signinRateLimit.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -37,8 +38,7 @@ app.post("/api/v1/signup", async (req, res) => {
 
 	const { username, password } = parsedData.data;
 
-	const hashedPassword = await bcrypt.hash(password, 5);
-	console.log(hashedPassword);
+	const hashedPassword = await bcrypt.hash(password, 12);
 
 	try {
 		await UserModel.create({
@@ -46,11 +46,14 @@ app.post("/api/v1/signup", async (req, res) => {
 			password: hashedPassword,
 		});
 
-		res.json({ message: "User signed up" });
-	} catch (e) {
-		res.status(411).json({
-			message: "User already exists",
-		});
+		res.json({ message: "If registration can be completed, you can sign in." });
+	} catch (e: any) {
+		if (e?.code === 11000) {
+			return res.json({
+				message: "If registration can be completed, you can sign in.",
+			});
+		}
+		return res.status(500).json({ message: "Internal Server Error" });
 	}
 });
 
@@ -78,12 +81,23 @@ app.post("/api/v1/signin", async (req, res) => {
 		});
 	}
 
+	if (!allowSigninAttempt()) {
+		return res.status(429).json({
+			message: "Too many sign-in attempts. Try again later.",
+		});
+	}
+
 	const passwordMatch = await bcrypt.compare(password, user.password as string); // password: send by the user, user.password: password from the db.
 
 	if (!passwordMatch) {
 		return res.status(401).json({
 			message: "Invalid username or password",
 		});
+	}
+
+	if (bcrypt.getRounds(user.password as string) < 12) {
+		const upgradedHash = await bcrypt.hash(password, 12);
+		await UserModel.updateOne({ _id: user._id }, { $set: { password: upgradedHash } });
 	}
 
 	if (user || passwordMatch) {
@@ -135,12 +149,22 @@ app.post("/api/v1/content", userMiddleware, async (req, res) => {
 app.get("/api/v1/content", userMiddleware, async (req, res) => {
 	//@ts-ignore
 	const userId = req.userId as string;
-	const content = await ContentModel.find({
-		userId: userId,
-	}).populate("userId", "username");
-	console.log(content);
+	const limit = Number(req.query.limit ?? 20), offset = Number(req.query.offset ?? 0);
+	if (!Number.isInteger(limit) || limit < 1 || limit > 20 || !Number.isInteger(offset) || offset < 0 || offset > 1000000) return res.status(400).json({ message: "Invalid pagination parameters." });
+	const tooLong = await ContentModel.aggregate([
+		{ $match: { userId: new mongoose.Types.ObjectId(userId) } }, { $sort: { _id: 1 } }, { $skip: offset }, { $limit: limit },
+		{ $project: { bad: { $or: [
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$title" }, "string"] }, "$title", ""] } }, 200] },
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$link" }, "string"] }, "$link", ""] } }, 2048] },
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$type" }, "string"] }, "$type", ""] } }, 50] },
+		] } } }, { $match: { bad: true } }, { $limit: 1 }, { $project: { _id: 1 } },
+	]);
+	if (tooLong.length) return res.status(413).json({ message: "Library page contains oversized legacy content.", oversizedContent: true });
+	const page = await ContentModel.find({ userId }).sort({ _id: 1 }).skip(offset).limit(limit + 1).select("title link type tags userId").lean();
+	const hasMore = page.length > limit, content = page.slice(0, limit);
 	res.json({
 		content,
+		nextOffset: hasMore ? offset + content.length : null,
 	});
 });
 
@@ -188,7 +212,7 @@ app.post("/api/v1/brain/share", userMiddleware, async (req, res) => {
 			});
 			return;
 		}
-		const hash = random(10);
+		const hash = randomBytes(32).toString("base64url");
 		await LinkModel.create({
 			userId: req.userId as string,
 			hash: hash,
@@ -223,9 +247,19 @@ app.get("/api/v1/brain/:shareLink", async (req, res) => {
 		return;
 	}
 
-	const content = await ContentModel.find({
-		userId: link.userId,
-	});
+	const offset = Number(req.query.offset ?? 0);
+	if (!Number.isInteger(offset) || offset < 0 || offset > 1000000) return res.status(400).json({ message: "Invalid pagination offset." });
+	const tooLong = await ContentModel.aggregate([
+		{ $match: { userId: link.userId } }, { $sort: { _id: 1 } }, { $skip: offset }, { $limit: 20 },
+		{ $project: { bad: { $or: [
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$title" }, "string"] }, "$title", ""] } }, 200] },
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$link" }, "string"] }, "$link", ""] } }, 2048] },
+			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$type" }, "string"] }, "$type", ""] } }, 50] },
+		] } } }, { $match: { bad: true } }, { $limit: 1 }, { $project: { _id: 1 } },
+	]);
+	if (tooLong.length) return res.status(413).json({ message: "Shared page contains oversized legacy content.", oversizedContent: true });
+	const page = await ContentModel.find({ userId: link.userId }).sort({ _id: 1 }).skip(offset).limit(21).select("title link type tags").lean();
+	const hasMore = page.length > 20, content = page.slice(0, 20);
 
 	const userInfo = await UserModel.findOne({
 		_id: link.userId,
@@ -243,8 +277,35 @@ app.get("/api/v1/brain/:shareLink", async (req, res) => {
 	res.json({
 		username: userInfo?.username,
 		content: content,
+		nextOffset: hasMore ? offset + content.length : null,
 	});
 });
+
+// Final error handler: without it Express's default handler puts err.stack
+// in the response whenever NODE_ENV is not "production". Reply with a generic
+// JSON message instead, and log the same text Express's own logger would
+// (only the stack, never the error object, which can carry the request body).
+const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
+	if (res.headersSent) {
+		return next(err);
+	}
+
+	if (req.app.get("env") !== "test") {
+		console.error(err?.stack || String(err));
+	}
+
+	// Use err.status, then err.statusCode, when in the 4xx/5xx range; else 500.
+	const status =
+		[err?.status, err?.statusCode].find(
+			(code) => typeof code === "number" && code >= 400 && code < 600,
+		) ?? 500;
+
+	res.status(status).json({
+		message: status < 500 ? "Invalid request" : "Internal Server Error",
+	});
+};
+
+app.use(errorHandler);
 
 connectDB().then(() => {
 	app.listen(PORT, () => {

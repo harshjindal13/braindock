@@ -26,7 +26,7 @@ export const Signup = () => {
   const signupMutation = useMutation({
     mutationFn: signupUser,
     onSuccess: () => {
-      toast.success("You have signed up!");
+      toast.success("If registration can be completed, you can sign in.");
       navigate("/signin");
     },
 

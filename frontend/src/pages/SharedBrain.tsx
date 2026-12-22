@@ -12,6 +12,7 @@ import { ThemeToggle } from "../components/ThemeToggle";
 type SharedBrainData = {
   username: string;
   content: ContentItem[];
+  nextOffset?: number | null;
 };
 
 type ShareState =
@@ -83,12 +84,22 @@ export function SharedBrain() {
 
     if (!shareLink) return;
 
-    api
-      .get<SharedBrainData>(`/v1/brain/${encodeURIComponent(shareLink)}`)
-      .then(({ data }) => {
+    const loadPages = async () => {
+      let offset = 0;
+      let nextOffset: number | null = 0;
+      let data: SharedBrainData | undefined;
+      const content: ContentItem[] = [];
+      while (nextOffset !== null) {
+        const response = await api.get<SharedBrainData>(`/v1/brain/${encodeURIComponent(shareLink)}`, { params: { offset } });
+        data = response.data;
+        content.push(...data.content);
+        nextOffset = data.nextOffset ?? null;
+        if (nextOffset !== null) offset = nextOffset;
+      }
+      if (!data) throw new Error("The shared library response is invalid.");
         if (
           typeof data?.username !== "string" ||
-          !Array.isArray(data.content)
+          !Array.isArray(data.content) || !Array.isArray(content)
         ) {
           throw new Error("The shared library response is invalid.");
         }
@@ -96,11 +107,11 @@ export function SharedBrain() {
         if (active) {
           setState({
             status: "ready",
-            data: { ...data, content: withContentTypes(data.content) },
+            data: { ...data, content: withContentTypes(content) },
           });
         }
-      })
-      .catch((error: unknown) => {
+    };
+    loadPages().catch((error: unknown) => {
         if (active)
           setState({ status: "error", message: getErrorMessage(error) });
       });
