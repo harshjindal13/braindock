@@ -27,12 +27,16 @@ pnpm-debug.log*
 .claude/skills/
 .claude/settings.local.json
 .claude/
-DEPLOY.md
-git_pr.md
 
 # Local design reference material
 frontend/hero-show-design-ispo/
-frontend/guide.md
+
+# Markdown: only README.md and SOURCES.md (third-party artwork attribution)
+# are shared. Other .md files (guides, notes, drafts) stay local.
+# Files that are already tracked are not affected by this rule.
+*.md
+!README.md
+!SOURCES.md
 
 # Editor and OS files
 .vscode/*
