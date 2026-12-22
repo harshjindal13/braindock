@@ -62,8 +62,9 @@ app.post("/api/v1/signup", async (req, res) => {
 		res.status(400).json({
 			message: "Incorrect format",
 
-			// lets user know the exact reason for the error
-			error: parsedData.error,
+			// Field errors in the same { errors: { field: [messages] } } shape that
+			// sign-in and saving content use, so the forms can show them.
+			errors: parsedData.error.flatten().fieldErrors,
 		});
 		return;
 	}

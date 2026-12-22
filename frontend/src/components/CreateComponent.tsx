@@ -15,6 +15,8 @@ import { cn } from "../lib/utils";
 import type { GenerationOptions } from "../lib/ui-generation.js";
 import { usePresence } from "../hooks/usePresence";
 import { useReturnFocus } from "../hooks/useReturnFocus";
+import { useFocusTrap } from "../hooks/useFocusTrap";
+import { applyServerFieldErrors } from "../lib/fieldErrors";
 import { useGenerateOnce } from "../hooks/useGenerateOnce";
 
 const enum ContentType {
@@ -64,6 +66,7 @@ export const CreateComponent = ({
   const { present, closing } = usePresence(open, CLOSE_MS);
   const showing = present && !closing;
   useReturnFocus(showing);
+  useFocusTrap(sectionRef, showing);
   const { drawing, revealed } = useGenerateOnce(sectionRef, {
     key: "create-content-dialog",
     active: showing,
@@ -80,9 +83,21 @@ export const CreateComponent = ({
     onClose();
   }
 
-  const { register, handleSubmit, setError, setFocus } = useForm<FormInputs>({
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setFocus,
+    clearErrors,
+    formState: { errors },
+  } = useForm<FormInputs>({
     defaultValues: { title: "", link: "" },
   });
+
+  // The form outlives the dialog, so drop errors from the last attempt.
+  useEffect(() => {
+    if (!open) clearErrors();
+  }, [open, clearErrors]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,18 +134,7 @@ export const CreateComponent = ({
           toast.error(data.message);
         }
 
-        if (Array.isArray(data?.error?.issues)) {
-          data.error.issues.forEach(
-            (issue: { path: Array<string | number>; message: string }) => {
-              const fieldName = issue.path[0];
-              if (fieldName !== "title" && fieldName !== "link") return;
-
-              setError(fieldName, {
-                type: "manual",
-                message: issue.message,
-              });
-            },
-          );
+        if (applyServerFieldErrors(data, ["title", "link"], setError)) {
           return;
         }
       }
@@ -204,6 +208,7 @@ export const CreateComponent = ({
                   id="content-title"
                   {...register("title")}
                   placeholder="e.g. A better way to take notes"
+                  error={errors.title?.message}
                 />
               </div>
 
@@ -219,6 +224,7 @@ export const CreateComponent = ({
                   {...register("link")}
                   type="url"
                   placeholder="https://"
+                  error={errors.link?.message}
                 />
               </div>
 

@@ -10,6 +10,7 @@ import { Input } from "../components/Input";
 import { signinUser } from "../api/authApi";
 import { AuthShell } from "../components/AuthShell";
 import { type SigninInput, signinSchema } from "../schemas/authSchema";
+import { applyServerFieldErrors } from "../lib/fieldErrors";
 
 export const Signin = () => {
   const navigate = useNavigate();
@@ -60,18 +61,7 @@ export const Signin = () => {
           return;
         }
 
-        if (Array.isArray(data?.error?.issues)) {
-          data.error.issues.forEach(
-            (issue: { path: Array<string | number>; message: string }) => {
-              const fieldName = issue.path[0];
-              if (fieldName !== "username" && fieldName !== "password") return;
-
-              setError(fieldName, {
-                type: "manual",
-                message: issue.message,
-              });
-            },
-          );
+        if (applyServerFieldErrors(data, ["username", "password"], setError)) {
           return;
         }
       }

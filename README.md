@@ -101,7 +101,7 @@ A video in Watch Later. A thread lost in your likes. A link you sent to yourself
 | **Smart sources** | The source is read from each link's hostname (`youtube.com`, `youtu.be`, `x.com`, `twitter.com`), so a save always gets the right embed |
 | **Light and dark themes** | Follows your system until you pick one. Your choice is remembered, applied before the first paint (no flash), synced across tabs, and switched with a 250 ms cross-fade (in browsers that support view transitions; others switch instantly) |
 | **Responsive layout** | A sidebar on large screens (1024 px and up) and a compact top bar on smaller ones |
-| **Accessibility** | A skip link on the landing page, labelled form fields, a modal dialog (Escape closes it and focus returns to the button that opened it), and support for reduced motion |
+| **Accessibility** | A skip link on the landing page, labelled form fields, a modal dialog (focus moves into it, Tab and Shift+Tab stay inside it, Escape closes it and focus returns to the button that opened it), and support for reduced motion |
 | **Landing page** | A pausable animated product demo, the feature grid, a how-it-works section and an FAQ |
 
 > [!NOTE]
@@ -440,7 +440,7 @@ The token and username live in `localStorage` (`lib/session.ts`). The API has no
 | Status | Body |
 |---|---|
 | `200` | `{ "message": "If registration can be completed, you can sign in." }`. The same answer is sent when the username is already taken, so the API does not reveal which usernames exist |
-| `400` | `{ "message": "Incorrect format", "error": { "name": "ZodError", "message": "<the problems, as JSON text>" } }` |
+| `400` | `{ "message": "Incorrect format", "errors": { "password": ["..."] } }` (the same shape as sign-in and saving content) |
 | `429` | `{ "message": "Too many sign-up attempts. Try again later.", "retryAfterSeconds": 3598 }`, with a `Retry-After` header |
 | `503` | `{ "message": "The server is busy. Try again in a few seconds." }`, with `Retry-After: 5`. Too many passwords were being hashed at once |
 
