@@ -11,7 +11,7 @@ import { connectDB } from "./config/db.js";
 import { UserModel, ContentModel, LinkModel } from "./model/content.js";
 import { reqBody, reqBodySignin } from "./validation/user.js";
 import { userMiddleware } from "./middleware.js";
-import { allowSigninAttempt } from "./signinRateLimit.js";
+import { reserveSigninAttempt } from "./signinRateLimit.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -19,6 +19,16 @@ const PORT = process.env.PORT || 5000;
 app.use(express.json());
 app.use(cors());
 env.config();
+
+// Sign-in limits are keyed on req.ip. Behind a reverse proxy that is the
+// proxy's address unless Express is told how many proxies to trust, so set
+// TRUST_PROXY_HOPS to the number of proxies in front of this server (e.g. 1).
+// Leave it unset when clients connect directly: trusting X-Forwarded-For
+// without a proxy lets anyone pick their own IP and dodge the limits.
+const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS);
+if (Number.isInteger(trustProxyHops) && trustProxyHops > 0) {
+	app.set("trust proxy", trustProxyHops);
+}
 
 app.post("/api/v1/signup", async (req, res) => {
 	const parsedData = reqBody.safeParse(req.body);
@@ -73,17 +83,23 @@ app.post("/api/v1/signin", async (req, res) => {
 
 	const { username, password } = parsedDataSignin.data;
 
+	// Limit BEFORE looking the user up, so existing and unknown usernames get
+	// the same treatment and a 429 does not reveal that an account exists.
+	const gate = reserveSigninAttempt(req.ip ?? "unknown", username);
+
+	if (!gate.allowed) {
+		res.set("Retry-After", String(gate.retryAfterSeconds));
+		return res.status(429).json({
+			message: "Too many sign-in attempts. Try again later.",
+			retryAfterSeconds: gate.retryAfterSeconds,
+		});
+	}
+
 	const user = await UserModel.findOne({ username });
 
 	if (!user) {
 		return res.status(401).json({
 			message: "Invalid username or password",
-		});
-	}
-
-	if (!allowSigninAttempt()) {
-		return res.status(429).json({
-			message: "Too many sign-in attempts. Try again later.",
 		});
 	}
 
@@ -94,6 +110,8 @@ app.post("/api/v1/signin", async (req, res) => {
 			message: "Invalid username or password",
 		});
 	}
+
+	gate.succeeded(); // correct password: refund the attempt
 
 	if (bcrypt.getRounds(user.password as string) < 12) {
 		const upgradedHash = await bcrypt.hash(password, 12);
