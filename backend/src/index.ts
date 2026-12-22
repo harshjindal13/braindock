@@ -11,7 +11,15 @@ import { connectDB } from "./config/db.js";
 import { UserModel, ContentModel, LinkModel } from "./model/content.js";
 import { reqBody, reqBodySignin } from "./validation/user.js";
 import { userMiddleware } from "./middleware.js";
-import { reserveSigninAttempt } from "./signinRateLimit.js";
+import { reserveSigninAttempt, reserveSignupAttempt } from "./signinRateLimit.js";
+import {
+	BCRYPT_COST,
+	GateFullError,
+	getDummyHash,
+	isWeakHash,
+	signupHashGate,
+	warmDummyHash,
+} from "./passwordHash.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -29,6 +37,9 @@ const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS);
 if (Number.isInteger(trustProxyHops) && trustProxyHops > 0) {
 	app.set("trust proxy", trustProxyHops);
 }
+
+// Build the dummy hash used for unknown usernames now, not on first use.
+warmDummyHash();
 
 app.post("/api/v1/signup", async (req, res) => {
 	const parsedData = reqBody.safeParse(req.body);
@@ -48,7 +59,35 @@ app.post("/api/v1/signup", async (req, res) => {
 
 	const { username, password } = parsedData.data;
 
-	const hashedPassword = await bcrypt.hash(password, 12);
+	// Every sign-up costs a bcrypt hash, so limit per IP before doing any.
+	const gate = reserveSignupAttempt(req.ip ?? "unknown");
+
+	if (!gate.allowed) {
+		res.set("Retry-After", String(gate.retryAfterSeconds));
+		return res.status(429).json({
+			message: "Too many sign-up attempts. Try again later.",
+			retryAfterSeconds: gate.retryAfterSeconds,
+		});
+	}
+
+	// Hash BEFORE the duplicate check, even though it wastes work for a taken
+	// username: skipping it would make duplicates answer faster and reveal
+	// which usernames exist. The gate keeps a flood from queueing unbounded
+	// hashing ahead of sign-ins.
+	let hashedPassword: string;
+	try {
+		hashedPassword = await signupHashGate.run(() =>
+			bcrypt.hash(password, BCRYPT_COST),
+		);
+	} catch (e) {
+		if (e instanceof GateFullError) {
+			res.set("Retry-After", "5");
+			return res.status(503).json({
+				message: "The server is busy. Try again in a few seconds.",
+			});
+		}
+		throw e;
+	}
 
 	try {
 		await UserModel.create({
@@ -97,15 +136,21 @@ app.post("/api/v1/signin", async (req, res) => {
 
 	const user = await UserModel.findOne({ username });
 
-	if (!user) {
-		return res.status(401).json({
-			message: "Invalid username or password",
-		});
-	}
+	// Do one bcrypt compare whether or not the account exists. Returning early
+	// for an unknown username would answer in ~1 ms against ~250 ms for a real
+	// one, letting anyone enumerate usernames by timing the response.
+	const storedHash = user ? (user.password as string) : await getDummyHash();
+	const passwordMatch = await bcrypt.compare(password, storedHash); // password: send by the user, storedHash: hash from the db (or the dummy).
 
-	const passwordMatch = await bcrypt.compare(password, user.password as string); // password: send by the user, user.password: password from the db.
+	if (!user || !passwordMatch) {
+		// A legacy low-cost hash compares much faster than cost 12, which would
+		// make "wrong password for an old account" distinguishable from
+		// "unknown user". Pad it with a dummy compare so all failures take
+		// about the same time.
+		if (user && isWeakHash(storedHash)) {
+			await bcrypt.compare(password, await getDummyHash());
+		}
 
-	if (!passwordMatch) {
 		return res.status(401).json({
 			message: "Invalid username or password",
 		});
@@ -113,9 +158,21 @@ app.post("/api/v1/signin", async (req, res) => {
 
 	gate.succeeded(); // correct password: refund the attempt
 
-	if (bcrypt.getRounds(user.password as string) < 12) {
-		const upgradedHash = await bcrypt.hash(password, 12);
-		await UserModel.updateOne({ _id: user._id }, { $set: { password: upgradedHash } });
+	// Best-effort upgrade of legacy low-cost hashes. The password was just
+	// verified, so a failure here (database hiccup, ...) must not turn a
+	// correct sign-in into an error. Log a generic line only: never the
+	// password, the hash or the error object.
+	if (isWeakHash(storedHash)) {
+		try {
+			const upgradedHash = await bcrypt.hash(password, BCRYPT_COST);
+			// Match on the hash we verified so a concurrent change is not overwritten.
+			await UserModel.updateOne(
+				{ _id: user._id, password: storedHash },
+				{ $set: { password: upgradedHash } },
+			);
+		} catch {
+			console.error("Password hash upgrade failed; signing in anyway.");
+		}
 	}
 
 	if (user || passwordMatch) {

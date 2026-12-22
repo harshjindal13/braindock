@@ -26,7 +26,13 @@ export const Signup = () => {
   const signupMutation = useMutation({
     mutationFn: signupUser,
     onSuccess: () => {
-      toast.success("If registration can be completed, you can sign in.");
+      // The server answers the same way when the username is already taken, so
+      // this must not claim the account was created. Tell the person what to do
+      // in both cases instead.
+      toast.success(
+        "Now sign in with your username and password. If that username was already taken, sign in with its existing password instead.",
+        { duration: 8000 },
+      );
       navigate("/signin");
     },
 
@@ -34,6 +40,29 @@ export const Signup = () => {
       if (axios.isAxiosError(error)) {
         const status = error.response?.status;
         const data = error.response?.data;
+
+        if (status === 429) {
+          const seconds = Number(data?.retryAfterSeconds);
+          const minutes =
+            Number.isFinite(seconds) && seconds > 0
+              ? Math.ceil(seconds / 60)
+              : null;
+          setError("username", {
+            type: "manual",
+            message: minutes
+              ? `Too many sign-up attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`
+              : "Too many sign-up attempts. Try again later.",
+          });
+          return;
+        }
+
+        if (status === 503) {
+          setError("username", {
+            type: "manual",
+            message: "The server is busy. Please try again in a few seconds.",
+          });
+          return;
+        }
 
         if (status === 411) {
           setError("username", {
