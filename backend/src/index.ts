@@ -8,10 +8,16 @@ import { z } from "zod";
 import bcrypt from "bcrypt";
 
 import { connectDB } from "./config/db.js";
-import { UserModel, ContentModel, LinkModel } from "./model/content.js";
+import {
+	UserModel,
+	ContentModel,
+	LinkModel,
+	flagOversizedContent,
+} from "./model/content.js";
 import { reqBody, reqBodySignin } from "./validation/user.js";
 import { userMiddleware } from "./middleware.js";
 import { reserveSigninAttempt } from "./signinRateLimit.js";
+import { shareReadRateLimit } from "./rateLimit.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -164,22 +170,19 @@ app.post("/api/v1/content", userMiddleware, async (req, res) => {
 	}
 });
 
+// Largest offset the paginated read endpoints accept. The database walks past
+// every skipped item, so a huge offset is a cheap way to make it do a lot of
+// work, and one of these endpoints is public.
+const MAX_PAGE_OFFSET = 10000;
+
 app.get("/api/v1/content", userMiddleware, async (req, res) => {
 	//@ts-ignore
 	const userId = req.userId as string;
 	const limit = Number(req.query.limit ?? 20), offset = Number(req.query.offset ?? 0);
-	if (!Number.isInteger(limit) || limit < 1 || limit > 20 || !Number.isInteger(offset) || offset < 0 || offset > 1000000) return res.status(400).json({ message: "Invalid pagination parameters." });
-	const tooLong = await ContentModel.aggregate([
-		{ $match: { userId: new mongoose.Types.ObjectId(userId) } }, { $sort: { _id: 1 } }, { $skip: offset }, { $limit: limit },
-		{ $project: { bad: { $or: [
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$title" }, "string"] }, "$title", ""] } }, 200] },
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$link" }, "string"] }, "$link", ""] } }, 2048] },
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$type" }, "string"] }, "$type", ""] } }, 50] },
-		] } } }, { $match: { bad: true } }, { $limit: 1 }, { $project: { _id: 1 } },
-	]);
-	if (tooLong.length) return res.status(413).json({ message: "Library page contains oversized legacy content.", oversizedContent: true });
+	if (!Number.isInteger(limit) || limit < 1 || limit > 20 || !Number.isInteger(offset) || offset < 0 || offset > MAX_PAGE_OFFSET) return res.status(400).json({ message: "Invalid pagination parameters." });
 	const page = await ContentModel.find({ userId }).sort({ _id: 1 }).skip(offset).limit(limit + 1).select("title link type tags userId").lean();
-	const hasMore = page.length > limit, content = page.slice(0, limit);
+	// Over-long legacy items are cut and flagged (oversized: true), not rejected.
+	const hasMore = page.length > limit, content = page.slice(0, limit).map(flagOversizedContent);
 	res.json({
 		content,
 		nextOffset: hasMore ? offset + content.length : null,
@@ -250,8 +253,12 @@ app.post("/api/v1/brain/share", userMiddleware, async (req, res) => {
 	}
 });
 
-app.get("/api/v1/brain/:shareLink", async (req, res) => {
+app.get("/api/v1/brain/:shareLink", shareReadRateLimit, async (req, res) => {
 	const hash = req.params.shareLink;
+
+	// Checked before the lookup so a rejected request costs no database work.
+	const offset = Number(req.query.offset ?? 0);
+	if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PAGE_OFFSET) return res.status(400).json({ message: "Invalid pagination offset." });
 
 	const link = await LinkModel.findOne({
 		hash,
@@ -265,19 +272,9 @@ app.get("/api/v1/brain/:shareLink", async (req, res) => {
 		return;
 	}
 
-	const offset = Number(req.query.offset ?? 0);
-	if (!Number.isInteger(offset) || offset < 0 || offset > 1000000) return res.status(400).json({ message: "Invalid pagination offset." });
-	const tooLong = await ContentModel.aggregate([
-		{ $match: { userId: link.userId } }, { $sort: { _id: 1 } }, { $skip: offset }, { $limit: 20 },
-		{ $project: { bad: { $or: [
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$title" }, "string"] }, "$title", ""] } }, 200] },
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$link" }, "string"] }, "$link", ""] } }, 2048] },
-			{ $gt: [{ $strLenCP: { $cond: [{ $eq: [{ $type: "$type" }, "string"] }, "$type", ""] } }, 50] },
-		] } } }, { $match: { bad: true } }, { $limit: 1 }, { $project: { _id: 1 } },
-	]);
-	if (tooLong.length) return res.status(413).json({ message: "Shared page contains oversized legacy content.", oversizedContent: true });
 	const page = await ContentModel.find({ userId: link.userId }).sort({ _id: 1 }).skip(offset).limit(21).select("title link type tags").lean();
-	const hasMore = page.length > 20, content = page.slice(0, 20);
+	// Over-long legacy items are cut and flagged (oversized: true), not rejected.
+	const hasMore = page.length > 20, content = page.slice(0, 20).map(flagOversizedContent);
 
 	const userInfo = await UserModel.findOne({
 		_id: link.userId,
