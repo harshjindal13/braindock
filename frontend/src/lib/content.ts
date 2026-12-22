@@ -4,9 +4,15 @@
 export type ContentType = "twitter" | "youtube";
 
 export type ContentItem = {
+  /** The record id, when the server sends it. */
+  _id?: string;
   title: string;
   link: string;
   type: ContentType;
+  /** A legacy item too large to send whole. Its title, link and type were
+      cut short and its link is an empty string, so it has no source to open
+      or embed. The owner can still delete it. */
+  oversized?: boolean;
 };
 
 /** The source a link points at, read from its hostname. A link from neither
@@ -15,6 +21,8 @@ export function getContentType(
   link: string,
   savedType: ContentType,
 ): ContentType {
+  if (!link) return savedType;
+
   const hostname = link
     .match(/^https?:\/\/([^/?#]+)/i)?.[1]
     ?.toLowerCase()
@@ -41,12 +49,19 @@ export function getContentType(
   return savedType;
 }
 
-/** Normalises every item's type by its link. */
+/** Normalises every item's type by its link. An oversized item has no link
+    to read, and its type was cut short, so it is left as it came. */
 export const withContentTypes = (items: ContentItem[]): ContentItem[] =>
-  items.map((item) => ({
-    ...item,
-    type: getContentType(item.link, item.type),
-  }));
+  items.map((item) =>
+    item.oversized
+      ? item
+      : { ...item, type: getContentType(item.link, item.type) },
+  );
+
+/** A list key that stays unique when several oversized items all have an
+    empty link. */
+export const getContentKey = (item: ContentItem, index: number) =>
+  item.oversized ? `oversized:${item._id ?? index}` : item.link;
 
 /** The YouTube player URL for a watch, short or embed link. */
 export function getYouTubeEmbedUrl(link: string) {

@@ -3,12 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BookmarkPlus, Plus, Search, Share2 } from "lucide-react";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { OversizedCard } from "../components/OversizedCard";
 import { BentoGrid, BentoItem } from "../components/BentoGrid";
 import { Sidebar } from "../components/Sidebar";
 import { CreateComponent } from "../components/CreateComponent";
 import useContent from "../hooks/useContent";
 import { CONTENT_QUERY_KEY } from "../lib/queryKeys";
-import type { ContentItem } from "../lib/content";
+import { type ContentItem, getContentKey } from "../lib/content";
 import api from "../lib/axios";
 import { getToken } from "../lib/session";
 import toast from "react-hot-toast";
@@ -73,11 +74,16 @@ export function Dashboard() {
     }
   }
 
-  const deleteContent = useCallback(
-    async (link: string) => {
+  // An item is deleted by its link. An oversized item has none, so it is
+  // deleted by its id instead. This needs DELETE /v1/content to accept
+  // `{ id }` (the item's _id, scoped to the signed-in user) as well as
+  // `{ link }`; until the server does, deleting an oversized item fails and
+  // shows the error toast below.
+  const removeContent = useCallback(
+    async (target: { link: string } | { id: string }) => {
       try {
         await api.delete("/v1/content", {
-          data: { link },
+          data: target,
           headers: {
             Authorization: getToken() ?? "",
           },
@@ -89,6 +95,14 @@ export function Dashboard() {
       }
     },
     [queryClient],
+  );
+  const deleteContent = useCallback(
+    (link: string) => removeContent({ link }),
+    [removeContent],
+  );
+  const deleteOversizedContent = useCallback(
+    (id: string) => removeContent({ id }),
+    [removeContent],
   );
 
   const openCreate = () => setModelOpen(true);
@@ -166,16 +180,27 @@ export function Dashboard() {
             </p>
           ) : (
             <BentoGrid>
-              {content.map((item) => (
-                <BentoItem key={item.link} hidden={!isVisible(item)}>
-                  <Card
-                    type={item.type}
-                    link={item.link}
-                    title={item.title}
-                    entering={item.link === savedLink}
-                    onEntered={clearSavedLink}
-                    onDelete={deleteContent}
-                  />
+              {content.map((item, index) => (
+                <BentoItem
+                  key={getContentKey(item, index)}
+                  hidden={!isVisible(item)}
+                >
+                  {item.oversized ? (
+                    <OversizedCard
+                      title={item.title}
+                      id={item._id}
+                      onDelete={deleteOversizedContent}
+                    />
+                  ) : (
+                    <Card
+                      type={item.type}
+                      link={item.link}
+                      title={item.title}
+                      entering={item.link === savedLink}
+                      onEntered={clearSavedLink}
+                      onDelete={deleteContent}
+                    />
+                  )}
                 </BentoItem>
               ))}
             </BentoGrid>
