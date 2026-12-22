@@ -7,6 +7,7 @@ export const signupSchema = z.object({
     .max(100, "Username must be atmost 100 char"),
   password: z
     .string()
+    .max(72, "Password must be at most 72 characters")
     .regex(
       /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$#!%*?&]{8,}$/,
       "Password must contain uppercase, lowercase, numbers, and special characters",

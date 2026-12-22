@@ -3,6 +3,7 @@ import axios from "axios";
 import { Link, useParams } from "react-router";
 import api from "../lib/axios";
 import { type ContentItem, withContentTypes } from "../lib/content";
+import { loadAllPages } from "../lib/pagination";
 import { BentoGrid, BentoItem } from "../components/BentoGrid";
 import { BrandTile } from "../components/BrandTile";
 import { Card } from "../components/Card";
@@ -12,6 +13,7 @@ import { ThemeToggle } from "../components/ThemeToggle";
 type SharedBrainData = {
   username: string;
   content: ContentItem[];
+  nextOffset?: number | null;
 };
 
 type ShareState =
@@ -83,30 +85,50 @@ export function SharedBrain() {
 
     if (!shareLink) return;
 
-    api
-      .get<SharedBrainData>(`/v1/brain/${encodeURIComponent(shareLink)}`)
-      .then(({ data }) => {
-        if (
-          typeof data?.username !== "string" ||
-          !Array.isArray(data.content)
-        ) {
-          throw new Error("The shared library response is invalid.");
-        }
+    const controller = new AbortController();
 
-        if (active) {
-          setState({
-            status: "ready",
-            data: { ...data, content: withContentTypes(data.content) },
-          });
-        }
-      })
-      .catch((error: unknown) => {
-        if (active)
-          setState({ status: "error", message: getErrorMessage(error) });
-      });
+    const loadPages = async () => {
+      const pages = await loadAllPages<SharedBrainData>(
+        async (offset) => {
+          const response = await api.get<SharedBrainData>(
+            `/v1/brain/${encodeURIComponent(shareLink)}`,
+            { params: { offset }, signal: controller.signal },
+          );
+          const page = response.data;
+          if (
+            typeof page?.username !== "string" ||
+            !Array.isArray(page.content)
+          ) {
+            throw new Error("The shared library response is invalid.");
+          }
+          return page;
+        },
+        { signal: controller.signal },
+      );
+
+      const data = pages[pages.length - 1];
+      // An oversized item has no usable link, so a shared library leaves it
+      // out, and it doesn't count toward the items shown.
+      const content = pages
+        .flatMap((page) => page.content)
+        .filter((item) => !item.oversized);
+
+      if (active) {
+        setState({
+          status: "ready",
+          data: { ...data, content: withContentTypes(content) },
+        });
+      }
+    };
+    loadPages().catch((error: unknown) => {
+      // Leaving the page aborts the load; that is not an error to show.
+      if (!active || controller.signal.aborted || axios.isCancel(error)) return;
+      setState({ status: "error", message: getErrorMessage(error) });
+    });
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [shareLink]);
 

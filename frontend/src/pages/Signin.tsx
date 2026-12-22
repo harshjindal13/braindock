@@ -40,6 +40,18 @@ export const Signin = () => {
         const status = error.response?.status;
         const data = error.response?.data;
 
+        if (status === 429) {
+          const seconds = Number(data?.retryAfterSeconds);
+          const minutes = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : null;
+          setError("username", {
+            type: "manual",
+            message: minutes
+              ? `Too many sign-in attempts. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`
+              : "Too many sign-in attempts. Try again later.",
+          });
+          return;
+        }
+
         if (status === 401) {
           setError("username", {
             type: "manual",
