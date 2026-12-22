@@ -268,23 +268,28 @@ app.get("/api/v1/content", userMiddleware, async (req, res) => {
 	const hasMore = page.length > limit, content = page.slice(0, limit).map(flagOversizedContent);
 	res.json({
 		content,
-		nextOffset: hasMore ? offset + content.length : null,
+		nextOffset: hasMore && offset + content.length <= MAX_PAGE_OFFSET ? offset + content.length : null,
 	});
 });
 
 app.delete("/api/v1/content", userMiddleware, async (req, res) => {
-	const link = req.body?.link;
-	if (typeof link !== "string" || !link) {
+	// An item is deleted by its link, or by its id when it has no usable link
+	// (an oversized legacy item is listed with its link blanked). Either way
+	// the match is scoped to the signed-in user.
+	const { link, id } = req.body ?? {};
+	let filter: Record<string, unknown>;
+	if (typeof id === "string" && mongoose.isValidObjectId(id) && /^[0-9a-fA-F]{24}$/.test(id)) {
+		filter = { _id: id, userId: req.userId as string };
+	} else if (typeof link === "string" && link) {
+		filter = { link, userId: req.userId as string };
+	} else {
 		return res.status(400).json({
-			message: "A content link is required.",
+			message: "A content link or id is required.",
 		});
 	}
 
 	try {
-		const deletedContent = await ContentModel.findOneAndDelete({
-			link,
-			userId: req.userId as string,
-		});
+		const deletedContent = await ContentModel.findOneAndDelete(filter);
 
 		if (!deletedContent) {
 			return res.status(404).json({
@@ -375,7 +380,7 @@ app.get("/api/v1/brain/:shareLink", shareReadRateLimit, async (req, res) => {
 	res.json({
 		username: userInfo?.username,
 		content: content,
-		nextOffset: hasMore ? offset + content.length : null,
+		nextOffset: hasMore && offset + content.length <= MAX_PAGE_OFFSET ? offset + content.length : null,
 	});
 });
 
