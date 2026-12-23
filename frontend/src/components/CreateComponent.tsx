@@ -6,7 +6,6 @@ import { X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import api from "../lib/axios";
-import { getToken } from "../lib/session";
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { Twitter, Youtube } from "lucide-react";
@@ -74,11 +73,7 @@ export const CreateComponent = ({
   });
 
   async function addContent(data: Inputs) {
-    await api.post("/v1/content", data, {
-      headers: {
-        Authorization: getToken() ?? "",
-      },
-    });
+    await api.post("/v1/content", data);
 
     onClose();
   }

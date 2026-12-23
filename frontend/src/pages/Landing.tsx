@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router";
+import { useAuth } from "@clerk/react";
 import { Pause, Play } from "lucide-react";
 import { Wordmark } from "../components/landing/brand";
 import { ClosingCard } from "../components/landing/ClosingCard";
@@ -9,7 +10,6 @@ import { Reveal } from "../components/landing/Reveal";
 import { SavesMarquee } from "../components/landing/SavesMarquee";
 import { Steps } from "../components/landing/Steps";
 import { usePrefersReducedMotion } from "../components/landing/hooks";
-import { getToken } from "../lib/session";
 import "../components/landing/landing.css";
 
 const LibraryDemo = lazy(() =>
@@ -46,7 +46,7 @@ function Header({ signedIn }: { signedIn: boolean }) {
             </a>
           ))}
         </nav>
-        <div className="flex items-center gap-1.5">
+        <div className="auth-slot flex items-center gap-1.5">
           {signedIn ? (
             <Link to="/dashboard" className="landing-cta landing-cta--small">
               Open your dock
@@ -90,7 +90,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
               remember. Name them, search them, and share your whole library
               with one link.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="auth-slot mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
               {signedIn ? (
                 <Link to="/dashboard" className="landing-cta">
                   Open your dock
@@ -101,7 +101,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
                     Start your second brain
                   </Link>
                   <span className="text-stone text-sm">
-                    Just a username and a password.
+                    Sign up with an email or Google.
                   </span>
                 </>
               )}
@@ -170,7 +170,7 @@ function Footer({ signedIn }: { signedIn: boolean }) {
           </nav>
           <nav aria-label="Account" className="md:col-span-3">
             <h2 className="text-sm font-medium text-white/50">Account</h2>
-            <ul className="mt-4 flex flex-col gap-3 text-[15px]">
+            <ul className="auth-slot mt-4 flex flex-col gap-3 text-[15px]">
               {signedIn ? (
                 <li>
                   <Link to="/dashboard" className="footer-link">
@@ -203,10 +203,14 @@ function Footer({ signedIn }: { signedIn: boolean }) {
 }
 
 export function Landing() {
-  const signedIn = Boolean(getToken());
+  const { isLoaded, isSignedIn } = useAuth();
+  // Until Clerk has loaded this is the signed-out page, with every auth-slot
+  // on it invisible (landing.css), so a signed-in visitor never sees
+  // "Register" turn into "Open your dock".
+  const signedIn = Boolean(isSignedIn);
 
   return (
-    <div className="landing">
+    <div className="landing" data-auth-pending={!isLoaded || undefined}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>

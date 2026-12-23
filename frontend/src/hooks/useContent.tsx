@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import api from "../lib/axios";
-import { getToken } from "../lib/session";
 import { CONTENT_QUERY_KEY } from "../lib/queryKeys";
 import { type ContentItem, withContentTypes } from "../lib/content";
 import { loadAllPages } from "../lib/pagination";
@@ -17,7 +16,6 @@ export default function useContent() {
         async (offset) => {
           const response = await api.get<ContentPage>("/v1/content", {
             params: { limit: 20, offset },
-            headers: { Authorization: getToken() ?? "" },
             signal,
           });
           if (!Array.isArray(response.data?.content)) {

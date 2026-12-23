@@ -7,7 +7,7 @@ const FAQS = [
   },
   {
     q: "What do I need to sign up?",
-    a: "A username and a password, nothing else. Passwords need at least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol such as @, # or !.",
+    a: "An email address, a username and a password, or just a Google account. A code sent to your email confirms the address.",
   },
   {
     q: "Who can see my library?",

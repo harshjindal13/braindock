@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
+import { useClerk, useUser } from "@clerk/react";
+import { ChevronsUpDown, LogOut, UserRound, UserRoundCog } from "lucide-react";
 import { BrandTile } from "./BrandTile";
 import { usePresence } from "../hooks/usePresence";
 import { useLogout } from "../hooks/useLogout";
-import { getUsername } from "../lib/session";
 import { cn } from "../lib/utils";
 
 const CLOSE_MS = 150;
@@ -16,11 +16,11 @@ type AccountMenuProps = {
 };
 
 /**
- * Who is signed in, and Log out. A disclosure rather than an ARIA menu: it
- * holds one action, so Tab reaches it with no arrow-key model to learn.
- * Closes on Escape (focus back to the button), on a press outside, or when
- * focus leaves it, including into an embedded video or post (an iframe,
- * whose presses never reach this document).
+ * Who is signed in, Manage account and Log out. A disclosure rather than an
+ * ARIA menu: it holds two actions, so Tab reaches them with no arrow-key model
+ * to learn. Closes on Escape (focus back to the button), on a press outside,
+ * or when focus leaves it, including into an embedded video or post (an
+ * iframe, whose presses never reach this document).
  */
 export function AccountMenu({ variant, className }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
@@ -29,8 +29,10 @@ export function AccountMenu({ variant, className }: AccountMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const logout = useLogout();
+  const { openUserProfile } = useClerk();
+  const { user } = useUser();
 
-  const username = getUsername();
+  const username = user?.username;
   const name = username ?? "Your account";
   const initial = username
     ? Array.from(username.trim())[0]?.toLocaleUpperCase()
@@ -131,6 +133,21 @@ export function AccountMenu({ variant, className }: AccountMenuProps) {
               </p>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              // Clerk's modal gives focus back to whatever had it when it
+              // opened. This button is about to unmount, so hand focus to the
+              // account button first, which stays.
+              setOpen(false);
+              triggerRef.current?.focus();
+              openUserProfile();
+            }}
+            className="text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:bg-bg-hover focus-visible:text-text-primary flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150"
+          >
+            <UserRoundCog size={17} strokeWidth={1.8} aria-hidden="true" />
+            Manage account
+          </button>
           <button
             type="button"
             onClick={() => logout()}

@@ -43,7 +43,7 @@ function SavedPile() {
 export function ClosingCard({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="closing-card">
-      <div className="px-7 py-12 sm:px-12 sm:py-16 lg:col-span-6 lg:py-20 lg:pl-16">
+      <div className="auth-slot px-7 py-12 sm:px-12 sm:py-16 lg:col-span-6 lg:py-20 lg:pl-16">
         <h2
           id="closing-title"
           className="font-editorial text-coal text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.03] tracking-[-0.02em] text-balance"
@@ -55,7 +55,7 @@ export function ClosingCard({ signedIn }: { signedIn: boolean }) {
         <p className="text-stone mt-5 max-w-[42ch] text-base leading-7 sm:text-lg sm:leading-8">
           {signedIn
             ? "Pick up a video you meant to finish, or add the next thing worth keeping."
-            : "Make an account with a username and a password, then save your first video or post."}
+            : "Make an account with your email or Google, then save your first video or post."}
         </p>
         <div className="mt-9 flex flex-wrap items-center gap-3">
           {signedIn ? (
