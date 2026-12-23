@@ -36,8 +36,10 @@ function App() {
             </Suspense>
           }
         />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/signin" element={<Signin />} />
+        {/* Clerk keeps its steps in sub-paths (/signin/factor-one and the like),
+            so these routes take a wildcard to stay on the same page. */}
+        <Route path="/signup/*" element={<Signup />} />
+        <Route path="/signin/*" element={<Signin />} />
       </Routes>
     </>
   );

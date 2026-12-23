@@ -129,6 +129,14 @@
   transition-duration: 90ms;
 }
 
+/* The sign-in links and CTAs, which differ once someone is signed in. They
+   keep their space but stay invisible until Clerk says who is here (see
+   Landing), so a signed-in visitor never sees "Register" become "Open your
+   dock". */
+.landing[data-auth-pending] .auth-slot {
+  visibility: hidden;
+}
+
 .landing-quiet-button {
   display: inline-flex;
   align-items: center;

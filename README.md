@@ -90,10 +90,10 @@ A video in Watch Later. A thread lost in your likes. A link you sent to yourself
 
 | Area | What you get |
 |---|---|
-| **Accounts** | Sign up with just a username and a password. Passwords are hashed with bcrypt (cost 12), and a signed JWT identifies you on every request |
-| **Abuse protection** | Sign-in is limited per IP, per account and per IP-and-account, sign-up is limited per IP, and the public share page is limited per IP. Over a limit the API answers `429`, and the sign-in and sign-up pages say how long to wait |
+| **Accounts** | Sign up with an email, a username and a password, or continue with Google. [Clerk](https://clerk.com) sends the verification code, handles "Forgot password" and keeps your sessions. The API checks Clerk's short-lived session token on every request |
+| **Abuse protection** | Clerk locks an account for 60 minutes after 10 failed sign-in attempts and rejects passwords that appear in known data breaches (both are Clerk settings). The public share page is limited per IP: over the limit the API answers `429` |
 | **Limits** | Up to 1,000 saves per account. A name can be up to 200 characters and a link up to 2,048 (`http` or `https` only). Saves from before these limits that are larger are shown shortened, with a warning card, and can still be deleted |
-| **Validation** | Forms are checked with zod in the browser and again on the server, with errors shown next to the field they belong to |
+| **Validation** | The API checks every save with zod, and the save dialog shows its errors next to the field they belong to. Clerk validates the sign-up and sign-in forms |
 | **Sessions** | `/dashboard` is protected. If the server rejects your token, the app signs you out with a "session expired" message. Logging out also clears every cached query, so the next person on that browser never sees your library |
 | **Always fresh** | Your library refreshes in the background every 10 seconds, and straight after you add or delete a save |
 | **Reliable embeds** | Pulse skeletons while videos and posts load. X posts load only as they approach the screen, and a post that cannot load within 10 seconds is replaced by a fallback that links to the original. A link the app cannot read gets the same fallback |
@@ -118,7 +118,7 @@ A video in Watch Later. A thread lost in your likes. A link you sent to yourself
   </tr>
   <tr>
     <td><img src="docs/screenshots/landing.png" alt="Landing page hero: 'Your second brain for the internet.' above an animated demo of the library" /></td>
-    <td><img src="docs/screenshots/signin.png" alt="Sign-in page with username and password fields beside the line 'Good ideas deserve a place to land.'" /></td>
+    <td><img src="docs/screenshots/signin.png" alt="Sign-in page with Clerk's form (Continue with Google, or an email address or username) beside the line 'Good ideas deserve a place to land.'" /></td>
   </tr>
   <tr>
     <th>Dashboard, light theme</th>
@@ -157,19 +157,19 @@ A video in Watch Later. A thread lost in your likes. A link you sent to yourself
 | **Styling** | [Tailwind CSS 4](https://tailwindcss.com), `clsx`, `tailwind-merge` | Design tokens in `index.css` and utility classes |
 | **Routing** | [React Router 7](https://reactrouter.com) | Pages, the lazy-loaded shared page and the sign-in guard |
 | **Server state** | [TanStack Query 5](https://tanstack.com/query) | Fetching, caching, background polling and refetching after changes |
-| **HTTP** | [axios](https://axios-http.com) | One shared API client with a 401 interceptor |
-| **Forms** | [react-hook-form](https://react-hook-form.com) + [zod 4](https://zod.dev) | Form state and validation |
+| **HTTP** | [axios](https://axios-http.com) | One shared API client that adds the Clerk token and handles 401 |
+| **Forms** | [react-hook-form](https://react-hook-form.com) | State of the save dialog |
 | **Feedback** | [react-hot-toast](https://react-hot-toast.com), [lucide-react](https://lucide.dev) | Toast messages and icons |
-| **API** | [Express 5](https://expressjs.com) on Node.js (ES modules) | REST endpoints under `/api/v1` |
+| **API** | [Express 5](https://expressjs.com) on Node.js (ES modules), [zod 4](https://zod.dev) | REST endpoints under `/api/v1`, and validation of what they receive |
 | **Database** | [MongoDB](https://www.mongodb.com) + [Mongoose 9](https://mongoosejs.com) | Users, saves and share links |
-| **Auth** | [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken) + [bcrypt](https://github.com/kelektiv/node.bcrypt.js) | Signed tokens and password hashing |
+| **Auth** | [Clerk](https://clerk.com) (`@clerk/react`, `@clerk/express`) | Sign-up, sign-in, sessions and account management in the browser, and session-token checks in the API |
 | **Tooling** | ESLint 9, Prettier 3 (with the Tailwind plugin), nodemon | Linting, formatting and restarts |
 
 ---
 
 ## Architecture
 
-Braindock is a **monorepo** with two independent apps: a React single-page app in `frontend/` and a REST API in `backend/`. They talk over JSON. The API keeps no sessions of its own: a JWT sent with each request says who you are.
+Braindock is a **monorepo** with two independent apps: a React single-page app in `frontend/` and a REST API in `backend/`. They talk over JSON. The API keeps no sessions of its own: the browser gets a short-lived token from Clerk and sends it with each request to say who you are.
 
 ```mermaid
 flowchart LR
@@ -178,7 +178,7 @@ flowchart LR
         Pages["Pages<br/>Landing, Sign in, Sign up,<br/>Dashboard, Shared library"]
         Query["TanStack Query<br/>cache key: content"]
         Client["axios client<br/>lib/axios.ts"]
-        Session["Session<br/>token in localStorage"]
+        Session["Clerk session<br/>short-lived token"]
         Pages --> Query --> Client
         Pages --> Client
         Session -.->|Authorization header| Client
@@ -188,14 +188,15 @@ flowchart LR
         direction TB
         Http["cors and JSON body parser"]
         Routes["Routes under /api/v1"]
-        Guard["userMiddleware<br/>verifies the JWT"]
-        Schemas["zod schemas<br/>validate sign-up and sign-in"]
+        Guard["userMiddleware<br/>verifies Clerk's token"]
+        Schemas["zod schemas<br/>validate saved content"]
         Http --> Routes
         Routes --> Guard
         Routes --> Schemas
     end
 
     DB[("MongoDB<br/>users, contents, links")]
+    Clerk["Clerk<br/>sign-in, sessions,<br/>user profiles"]
     YT["YouTube<br/>iframe player"]
     X["X<br/>widgets.js"]
 
@@ -203,12 +204,15 @@ flowchart LR
     Routes -->|Mongoose| DB
     Pages -.->|embeds load directly| YT
     Pages -.->|embeds load directly| X
+    Pages -.->|sign-in and sign-up forms| Clerk
+    Clerk -.->|session token| Session
+    Guard -.->|username lookup<br/>for a new user| Clerk
 ```
 
 | Principle | How it shows up |
 |---|---|
-| **Stateless API** | The server signs a JWT at sign-in. Every protected request carries it in the `Authorization` header, and `userMiddleware` turns it back into a user id |
-| **One API client** | Every call goes through the axios instance in `frontend/src/lib/axios.ts`, so the base URL and the "session expired" handling live in one place |
+| **Stateless API** | Clerk issues a short-lived session token (about a minute). Every protected request carries it in the `Authorization` header, and `userMiddleware` verifies it and turns it into a user id |
+| **One API client** | Every call goes through the axios instance in `frontend/src/lib/axios.ts`, so the base URL, the token header and the "session expired" handling live in one place |
 | **Server state in one cache** | The library is a single TanStack Query entry (`["content"]`). Saving or deleting invalidates it, and it refetches every 10 seconds |
 | **Links, not copies** | The database stores links and names. The browser loads the videos and posts straight from YouTube and X |
 
@@ -221,41 +225,36 @@ braindock/
 ├── backend/                        Express 5 + TypeScript REST API
 │   ├── src/
 │   │   ├── index.ts                App setup and every /api/v1 route
-│   │   ├── middleware.ts           userMiddleware: verifies the JWT, sets req.userId
-│   │   ├── signinRateLimit.ts      Sign-in and sign-up attempt limits
+│   │   ├── middleware.ts           userMiddleware: verifies the Clerk token, finds or creates the user, sets req.userId
 │   │   ├── rateLimit.ts            Per-IP limit for the public share page
-│   │   ├── passwordHash.ts         bcrypt cost, dummy hash and the sign-up hashing queue
 │   │   ├── errorHandling.ts        Generic JSON errors and 404, safe error logging
 │   │   ├── config/db.ts            MongoDB connection
 │   │   ├── model/content.ts        User, Content and Link schemas (Mongoose)
-│   │   ├── validation/user.ts      zod schemas for sign-up and sign-in
 │   │   ├── validation/content.ts   zod schema and limits for saving content
 │   │   ├── utils.ts                random(): older share-link helper, no longer used
 │   │   └── override.ts             Adds userId to Express's Request type
-│   ├── .env.example                PORT, MONGO_URL, JWT_PASSWORD, TRUST_PROXY_HOPS (optional)
+│   ├── .env.example                PORT, MONGO_URL, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, TRUST_PROXY_HOPS (optional)
 │   ├── package.json
 │   └── tsconfig.json
 │
 ├── frontend/                       React 19 + Vite 7 single-page app
 │   ├── public/brain-mark.svg       Logo and favicon
 │   ├── src/
-│   │   ├── main.tsx                Providers: TanStack Query, router, toasts
+│   │   ├── main.tsx                Providers: TanStack Query, router, Clerk, toasts
 │   │   ├── App.tsx                 Routes
-│   │   ├── api/authApi.ts          Sign-up and sign-in calls
-│   │   ├── lib/                    axios client, session, query keys, link parsing, X loader,
+│   │   ├── lib/                    axios client, Clerk theme, query keys, link parsing, X loader,
 │   │   │                           page loading (pagination.ts), generation animation scripts
 │   │   ├── hooks/                  useContent, useLogout and small UI hooks
 │   │   ├── pages/                  Landing, Signin, Signup, Dashboard, SharedBrain
 │   │   ├── components/             Card, embeds, save dialog, sidebar, account menu, skeletons,
 │   │   │                           OversizedCard
 │   │   │   └── landing/            Landing-page sections and the animated demo
-│   │   ├── schemas/authSchema.ts   zod schemas for the auth forms
 │   │   ├── theme/                  Light and dark theme store
 │   │   ├── stageshow/              Kit that renders the landing page's product demo
 │   │   └── index.css               Tailwind v4 theme tokens and global styles
 │   ├── index.html                  Fonts, meta tags and the no-flash theme script
 │   ├── design.md                   Design references
-│   ├── .env.example                VITE_API_URL
+│   ├── .env.example                VITE_API_URL, VITE_CLERK_PUBLISHABLE_KEY
 │   ├── vite.config.ts
 │   └── package.json
 │
@@ -271,7 +270,8 @@ braindock/
 | Add or change an API route | `backend/src/index.ts` |
 | Change who may call a route | `backend/src/middleware.ts` |
 | Change what is stored | `backend/src/model/content.ts` |
-| Change how the app calls the API | `frontend/src/lib/axios.ts`, `frontend/src/api/`, `frontend/src/hooks/useContent.tsx` |
+| Change how the app calls the API | `frontend/src/lib/axios.ts`, `frontend/src/hooks/useContent.tsx` |
+| Change how sign-in and sign-up look | `frontend/src/lib/clerkAppearance.ts` |
 | Add a page | `frontend/src/pages/`, then register it in `frontend/src/App.tsx` |
 | Change colours, fonts or spacing tokens | `frontend/src/index.css` |
 | Support a new kind of link | `frontend/src/lib/content.ts`, plus an embed component in `frontend/src/components/` |
@@ -286,8 +286,8 @@ braindock/
 flowchart TD
     L["Landing page<br/>/"] -->|Register| SU["Sign up<br/>/signup"]
     L -->|Sign in| SI["Sign in<br/>/signin"]
-    SU -->|account created| SI
-    SI -->|token saved| D["Dashboard<br/>/dashboard"]
+    SU -->|email code verified,<br/>signed in| D["Dashboard<br/>/dashboard"]
+    SI -->|signed in| D
     D --> A1["Add a save<br/>name, link and source"]
     D --> A2["Filter by source<br/>or search by name"]
     D --> A3["Delete a save"]
@@ -301,8 +301,8 @@ flowchart TD
 | Path | Page | Who can open it | What it shows |
 |---|---|---|---|
 | `/` | `Landing` | Everyone | The product page. Signed-in visitors get an "Open your dock" button |
-| `/signup` | `Signup` | Everyone | Create an account |
-| `/signin` | `Signin` | Everyone | Sign in |
+| `/signup` | `Signup` | Everyone | Create an account (Clerk's sign-up form) |
+| `/signin` | `Signin` | Everyone | Sign in (Clerk's sign-in form) |
 | `/dashboard` | `Dashboard` | Signed in (`RequireAuth`) | Your library: add, filter, search, delete and share |
 | `/share/:shareLink` | `SharedBrain` | Everyone | Someone's library, read-only. The page is lazy-loaded |
 
@@ -313,24 +313,26 @@ sequenceDiagram
     autonumber
     actor U as User
     participant FE as React app
+    participant CL as Clerk
     participant API as Express API
     participant DB as MongoDB
 
-    U->>FE: Fill in the sign-up form
-    FE->>FE: Validate with zod (signupSchema)
-    FE->>API: POST /api/v1/signup
-    API->>API: Validate again, check the sign-up limit, hash the password with bcrypt
-    API->>DB: Create the user
-    API-->>FE: 200, the same message whether or not the name was taken
-    FE->>U: Toast, then go to /signin
-    U->>FE: Sign in
-    FE->>API: POST /api/v1/signin
-    API->>API: Check the sign-in limit
-    API->>DB: Find the user, compare the password
-    API-->>FE: 200 with a JWT that holds the user id
-    FE->>FE: saveSession stores the token and username
+    U->>FE: Open /signup
+    FE->>CL: Clerk's sign-up form sends email, username and password
+    CL-->>U: Emails a verification code
+    U->>CL: Enters the code
+    CL-->>FE: Creates the account and a session
     FE->>U: Go to /dashboard
+    FE->>CL: Ask for a session token before each API call
+    CL-->>FE: A token that is valid for about a minute
+    FE->>API: Request with Authorization: Bearer token
+    API->>API: Verify the token's signature and expiry
+    API->>DB: Find the user by clerkId
+    Note over API,DB: First request of a new account: ask Clerk for the username and create the user
+    API-->>FE: 200 with this user's data
 ```
+
+Signing in again takes your email or username and your password. On a device Clerk hasn't seen before it also emails a code (Clerk calls this Client Trust). Signing in with Google skips the password. The API never sees a password: Clerk keeps the accounts, passwords and sessions, and the API only stores one row per account (the `clerkId` and a copy of the username) so that saves have something to point at.
 
 ### Loading, saving and deleting
 
@@ -344,7 +346,7 @@ sequenceDiagram
 
     D->>Q: useContent() with the key content
     Q->>API: GET /api/v1/content?limit=20&offset=0 with the token
-    API->>API: userMiddleware verifies the JWT
+    API->>API: userMiddleware verifies the Clerk token
     API->>DB: Find one page of saves for this user id
     API-->>Q: 200 with a page of saves and nextOffset
     Note over Q,API: Repeats with offset=nextOffset until it is null
@@ -386,13 +388,13 @@ sequenceDiagram
 stateDiagram-v2
     direction LR
     [*] --> SignedOut
-    SignedOut --> SignedIn: sign-in returns a token
+    SignedOut --> SignedIn: sign in or sign up with Clerk
     SignedIn --> SignedOut: Log out from the account menu
     SignedIn --> SignedOut: the API answers 401, session expired
     SignedOut --> SignedOut: opening /dashboard redirects to /signin
 ```
 
-The token and username live in `localStorage` (`lib/session.ts`). The API has no logout endpoint, so signing out means clearing them, going to `/signin` and dropping the query cache.
+Clerk keeps the session (at most 7 days by default) and the app asks it for a fresh token before every API call; the app keeps no token of its own. Signing out ends the Clerk session, goes to `/signin` and drops the query cache.
 
 ---
 
@@ -403,72 +405,19 @@ The token and username live in `localStorage` (`lib/session.ts`). The API has no
 | **Base URL** | `http://localhost:5000/api` (set the frontend's `VITE_API_URL` to this) |
 | **Version prefix** | Every endpoint lives under `/api/v1` |
 | **Format** | JSON request and response bodies (`Content-Type: application/json`) |
-| **Auth** | `Authorization: Bearer <token>`. The token is also accepted without the `Bearer ` prefix, which is how the web app sends it |
+| **Auth** | `Authorization: Bearer <token>`, where the token is a Clerk session token. The web app asks Clerk for a fresh one before every request: it is valid for about a minute. Cookies are ignored |
 
 ### Endpoints
 
 | Method | Endpoint | Auth | Description |
 |---|---|:---:|---|
-| `POST` | `/api/v1/signup` | | Create an account |
-| `POST` | `/api/v1/signin` | | Sign in and receive a token |
 | `GET` | `/api/v1/content` | 🔒 | List your saves |
 | `POST` | `/api/v1/content` | 🔒 | Add a save |
 | `DELETE` | `/api/v1/content` | 🔒 | Delete a save by its link or id |
 | `POST` | `/api/v1/brain/share` | 🔒 | Turn sharing on (returns the hash) or off |
 | `GET` | `/api/v1/brain/:shareLink` | | Read a shared library |
 
-🔒 Requires a token. Without a valid one these endpoints answer `401 { "message": "Unauthorized" }`. A token whose payload is not an object gets `403 { "message": "You are not logged in" }`. Sign-in, sign-up and the public share page are rate limited: see [Rate limits](#rate-limits).
-
-<details>
-<summary><b>POST</b> <code>/api/v1/signup</code>: create an account</summary>
-
-<br />
-
-**Request body**
-
-```json
-{ "username": "maya", "password": "Str0ng#pass" }
-```
-
-| Field | Rules |
-|---|---|
-| `username` | 3 to 100 characters |
-| `password` | 8 to 72 characters, with an uppercase letter, a lowercase letter, a number and one of `@ $ # ! % * ? &`. Only letters, numbers and those symbols are allowed |
-
-**Responses**
-
-| Status | Body |
-|---|---|
-| `200` | `{ "message": "If registration can be completed, you can sign in." }`. The same answer is sent when the username is already taken, so the API does not reveal which usernames exist |
-| `400` | `{ "message": "Incorrect format", "errors": { "password": ["..."] } }` (the same shape as sign-in and saving content) |
-| `429` | `{ "message": "Too many sign-up attempts. Try again later.", "retryAfterSeconds": 3598 }`, with a `Retry-After` header |
-| `503` | `{ "message": "The server is busy. Try again in a few seconds." }`, with `Retry-After: 5`. Too many passwords were being hashed at once |
-
-</details>
-
-<details>
-<summary><b>POST</b> <code>/api/v1/signin</code>: sign in and receive a token</summary>
-
-<br />
-
-**Request body**
-
-```json
-{ "username": "maya", "password": "Str0ng#pass" }
-```
-
-**Responses**
-
-| Status | Body |
-|---|---|
-| `200` | `{ "message": "User signed in", "token": "<jwt>" }` |
-| `400` | `{ "message": "Incorrect format", "errors": { "password": ["..."] } }` |
-| `401` | `{ "message": "Invalid username or password" }`. The same answer, and the same work, whether or not the username exists |
-| `429` | `{ "message": "Too many sign-in attempts. Try again later.", "retryAfterSeconds": 900 }`, with a `Retry-After` header |
-
-The username is 3 to 100 characters and the password 8 to 256. The token is a JWT signed with `JWT_PASSWORD`. Its payload is `{ "id": "<user id>" }`. Accounts created with the old, cheaper password hash are upgraded to the current one the next time they sign in.
-
-</details>
+🔒 Requires a Clerk session token. Without a valid one (missing, expired or wrongly signed) these endpoints answer `401 { "message": "Unauthorized" }`. The public share page is rate limited: see [Rate limits](#rate-limits). Signing up and signing in are Clerk's, not part of this API.
 
 <details>
 <summary><b>GET</b> <code>/api/v1/content</code> 🔒: list your saves</summary>
@@ -615,7 +564,7 @@ No token needed. Saves come back 20 at a time, oldest first. Pass `?offset=20`, 
 }
 ```
 
-`nextOffset` is `null` on the last page. Oversized saves are flagged and blanked the same way as in `GET /api/v1/content`.
+`nextOffset` is `null` on the last page. Oversized saves are flagged and blanked the same way as in `GET /api/v1/content`. A library that belongs to an account from before the move to Clerk is not served: its link answers like an unknown hash (`411`).
 
 | Status | Body |
 |---|---|
@@ -631,30 +580,24 @@ No token needed. Saves come back 20 at a time, oldest first. Pass `?offset=20`, 
 |---|---|
 | `200` | Success |
 | `400` | The body or a query parameter failed validation, or a required field is missing |
-| `401` | Missing or invalid token, or a wrong username or password at sign-in |
-| `403` | The token is valid but does not carry a user id |
+| `401` | The Clerk session token is missing, expired or invalid |
 | `404` | The save you tried to delete does not exist, or the route does not exist (`{ "message": "Not found" }`) |
 | `409` | Saving: the library already holds 1,000 saves |
 | `411` | Shared library: the share link does not exist |
 | `429` | A rate limit was hit. See `Retry-After` and `retryAfterSeconds` |
 | `500` | Unexpected server error. The body is always the generic `{ "message": "Internal Server Error" }`, never a stack trace |
-| `503` | Sign-up: too many passwords are being hashed at once |
 
 A request the server cannot read at all, such as malformed JSON, gets `{ "message": "Invalid request" }`.
 
 ### Rate limits
 
-Limits are counted in the server's memory, so they reset when it restarts. A blocked request is not counted, so hammering a blocked endpoint does not extend the wait.
+The limit is counted in the server's memory, so it resets when the server restarts. A blocked request is not counted, so hammering a blocked endpoint does not extend the wait.
 
 | Endpoint | Limit | Counted per |
 |---|---|---|
-| `POST /api/v1/signin` | 5 wrong attempts in 15 minutes | IP address and username |
-| | 30 wrong attempts in 15 minutes | IP address |
-| | 50 wrong attempts in 15 minutes | username, from any IP address |
-| `POST /api/v1/signup` | 10 sign-ups per hour | IP address |
 | `GET /api/v1/brain/:shareLink` | 120 requests per minute | IP address |
 
-A correct password does not use up a sign-in attempt. Behind a reverse proxy, set `TRUST_PROXY_HOPS` (see [the backend variables](#2-start-the-backend)), otherwise every visitor looks like the proxy and shares one limit.
+Sign-in and sign-up protection belongs to Clerk: by default it locks an account for 60 minutes after 10 failed sign-in attempts, and you can change that in the Clerk Dashboard. Behind a reverse proxy, set `TRUST_PROXY_HOPS` (see [the backend variables](#3-start-the-backend)), otherwise every visitor looks like the proxy and shares one limit.
 
 ### Try it with curl
 
@@ -663,28 +606,24 @@ Run these in Git Bash, macOS or Linux, with the backend running.
 ```bash
 API=http://localhost:5000/api/v1
 
-# 1. Create an account
-curl -X POST "$API/signup" -H "Content-Type: application/json" \
-  -d '{"username":"maya","password":"Str0ng#pass"}'
-
-# 2. Sign in, then copy the "token" value from the response
-curl -X POST "$API/signin" -H "Content-Type: application/json" \
-  -d '{"username":"maya","password":"Str0ng#pass"}'
+# 1. Sign in to the web app, then run this in the browser console and copy the result.
+#    The token lasts about a minute, so fetch a new one when the API answers 401.
+#      await window.Clerk.session.getToken()
 TOKEN="paste-the-token-here"
 
-# 3. Save a video
+# 2. Save a video
 curl -X POST "$API/content" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
   -d '{"title":"Intro to large language models","link":"https://www.youtube.com/watch?v=zjkBMFhNj_g","type":"youtube"}'
 
-# 4. List your saves (the first 20; add ?offset=20 for the next page)
+# 3. List your saves (the first 20; add ?offset=20 for the next page)
 curl "$API/content" -H "Authorization: Bearer $TOKEN"
 
-# 5. Turn sharing on, then read the library as a visitor would
+# 4. Turn sharing on, then read the library as a visitor would
 curl -X POST "$API/brain/share" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
   -d '{"share":true}'
 curl "$API/brain/<hash-from-the-previous-response>"
 
-# 6. Delete the save
+# 5. Delete the save
 curl -X DELETE "$API/content" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
   -d '{"link":"https://www.youtube.com/watch?v=zjkBMFhNj_g"}'
 ```
@@ -698,8 +637,8 @@ erDiagram
 
     USER {
         ObjectId _id PK
-        string username UK
-        string password "bcrypt hash"
+        string clerkId UK "Clerk user id, sparse"
+        string username "copy of the Clerk username"
     }
     CONTENT {
         ObjectId _id PK
@@ -718,9 +657,26 @@ erDiagram
 
 | Collection | Model | Notes |
 |---|---|---|
-| `users` | `UserModel` | `username` is unique. `password` holds the bcrypt hash, never the password |
+| `users` | `UserModel` | One row per Clerk account, created the first time that account calls the API. `clerkId` is the Clerk user id (unique and sparse). `username` is a copy of the Clerk username, shown on shared pages and refreshed when you share. Rows from before Clerk have no `clerkId` and still hold an old `username` and `password` hash: nothing reads them |
 | `contents` | `ContentModel` | One document per save. `userId` must point at an existing user. `title` is at most 200 characters, `link` 2,048 and `type` 50. Indexed on `userId` and `_id` |
 | `links` | `LinkModel` | At most one per user (`userId` is unique). `hash` is the public part of the share URL and has a unique index |
+
+#### Cleaning up accounts from before Clerk
+
+Accounts made before the move to Clerk were not migrated: they cannot sign in, their share links no longer work, and their rows stay in MongoDB until you remove them. In `mongosh`, connected to your database, look at the counts first and delete only when they look right:
+
+```js
+const old = db.users.find({ clerkId: { $exists: false } }, { _id: 1 }).toArray().map((u) => u._id);
+
+db.users.countDocuments({ clerkId: { $exists: false } });
+db.contents.countDocuments({ userId: { $in: old } });
+db.links.countDocuments({ userId: { $in: old } });
+
+// When the numbers look right:
+db.contents.deleteMany({ userId: { $in: old } });
+db.links.deleteMany({ userId: { $in: old } });
+db.users.deleteMany({ clerkId: { $exists: false } });
+```
 
 ---
 
@@ -730,23 +686,29 @@ Every request goes through one axios instance, and the library itself is one Tan
 
 | UI action | Code | Request |
 |---|---|---|
-| Sign up | `pages/Signup.tsx` → `signupUser()` in `api/authApi.ts` | `POST /v1/signup` |
-| Sign in | `pages/Signin.tsx` → `signinUser()`, which also calls `saveSession()` | `POST /v1/signin` |
+| Sign up, sign in | `pages/Signup.tsx` and `pages/Signin.tsx` render Clerk's `<SignUp />` and `<SignIn />` | Clerk's servers, not this API |
 | Load the library (polls every 10 s) | `hooks/useContent.tsx` → `useQuery` with the key `["content"]`, which loads every page | `GET /v1/content?limit=20&offset=…` |
 | Add a save | `components/CreateComponent.tsx` → `useMutation`, then invalidate `["content"]` | `POST /v1/content` |
 | Delete a save | `pages/Dashboard.tsx` → `deleteContent()` (by link) or `deleteOversizedContent()` (by id), then invalidate `["content"]` | `DELETE /v1/content` |
 | Share the library | `pages/Dashboard.tsx` → `shareLibrary()`, then copy the link | `POST /v1/brain/share` |
 | Open a shared library | `pages/SharedBrain.tsx` → `api.get()` for each page | `GET /v1/brain/:shareLink?offset=…` |
 
-**The client** (`frontend/src/lib/axios.ts`) sets the base URL and watches for rejected tokens:
+**The client** (`frontend/src/lib/axios.ts`) sets the base URL, adds the Clerk token to every request and watches for rejected tokens (simplified):
 
 ```ts
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:5000/api",
 });
 
+// A Clerk session token lives about a minute, so ask Clerk for one on every
+// request. Signed out (the public pages): no header.
+api.interceptors.request.use(async (config) => {
+  const token = await window.Clerk?.session?.getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 // A 401 on a request that carried a token means the session is over.
-// A 401 at sign-in (wrong password) stays a normal form error.
 api.interceptors.response.use(undefined, (error) => {
   if (error.response?.status === 401 && error.config?.headers?.Authorization) {
     onUnauthorized?.(); // RequireAuth registers this: sign out, "session expired"
@@ -763,9 +725,7 @@ api.interceptors.response.use(undefined, (error) => {
 const { data } = useQuery({
   queryKey: CONTENT_QUERY_KEY,
   queryFn: async () => {
-    const res = await api.get("/v1/content", {
-      headers: { Authorization: getToken() ?? "" },
-    });
+    const res = await api.get("/v1/content");
     return withContentTypes(res.data.content); // read each source from its link
   },
   refetchInterval: 10_000,
@@ -774,9 +734,7 @@ const { data } = useQuery({
 // Write: send the change, then let the list refetch
 const addSave = useMutation({
   mutationFn: (save: { title: string; link: string; type: "youtube" | "twitter" }) =>
-    api.post("/v1/content", save, {
-      headers: { Authorization: getToken() ?? "" },
-    }),
+    api.post("/v1/content", save),
   onSuccess: () => queryClient.invalidateQueries({ queryKey: CONTENT_QUERY_KEY }),
 });
 ```
@@ -784,7 +742,7 @@ const addSave = useMutation({
 **Adding a new API call**
 
 1. Add the route in `backend/src/index.ts`. Put `userMiddleware` in front of it if it needs a signed-in user, and read the user from `req.userId`.
-2. On the frontend, call it through `api` from `lib/axios.ts`, with `Authorization: getToken()` from `lib/session.ts` for protected routes.
+2. On the frontend, call it through `api` from `lib/axios.ts`. It adds the Clerk token for you, so protected routes need no extra headers.
 3. For data you display, use `useQuery` with a key from `lib/queryKeys.ts`. For changes, use `useMutation` and invalidate the keys whose data changed.
 
 ---
@@ -806,7 +764,17 @@ git clone https://github.com/harshjindal13/braindock.git
 cd braindock
 ```
 
-### 2. Start the backend
+### 2. Create a Clerk application
+
+Sign-in is handled by [Clerk](https://clerk.com), which has a free plan. You need an application of your own:
+
+1. In the [Clerk Dashboard](https://dashboard.clerk.com), create an application and open its **development** instance.
+2. Under **User & authentication**, turn on **Email address** (required, verified with an email code), **Password**, **Username** (required, and usable to sign in) and **Google**. Google works in development on Clerk's shared credentials; production needs your own Google OAuth client.
+3. Open **API keys** and copy the two keys: the publishable key (`pk_test_…`) goes into both `.env` files below, and the secret key (`sk_test_…`) only into the backend's.
+
+In a development instance Clerk accepts test emails that end in `+clerk_test@example.com`, with the verification code `424242`, so you can try sign-up without a real mailbox.
+
+### 3. Start the backend
 
 ```bash
 cd backend
@@ -822,10 +790,12 @@ You should see `MONGODB CONNECTED SUCCESSFULLY` and `Server started on PORT: 500
 |---|:---:|---|---|
 | `PORT` | | `5000` | Port the API listens on (defaults to 5000) |
 | `MONGO_URL` | ✅ | `mongodb://localhost:27017/brainly` | MongoDB connection string. For Atlas: `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<db>` |
-| `JWT_PASSWORD` | ✅ | a long random string | Secret used to sign tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `CLERK_PUBLISHABLE_KEY` | ✅ | `pk_test_…` | Identifies your Clerk application (step 2). It is not a secret |
+| `CLERK_SECRET_KEY` | ✅ | `sk_test_…` | Lets the API verify Clerk's tokens and look up usernames. A secret: never commit it. The API refuses to start without it |
+| `CLERK_JWT_KEY` | | `-----BEGIN PUBLIC KEY-----…` | Optional. Your instance's public key (Clerk Dashboard, **API keys**, **Show JWT public key**). With it the API checks tokens without calling Clerk, so a Clerk outage does not sign everyone out. Put it in double quotes, with `\n` for the line breaks |
 | `TRUST_PROXY_HOPS` | | `1` | How many reverse proxies sit in front of the API. The rate limits use the client's IP address, so behind a proxy leave this unset and every visitor shares one limit. If nothing sits in front of the API, leave it unset: trusting `X-Forwarded-For` then lets anyone choose their own IP address |
 
-### 3. Start the frontend
+### 4. Start the frontend
 
 In a second terminal:
 
@@ -841,6 +811,7 @@ Open **http://localhost:5173**, register, and save your first link.
 | Variable | Required | Default | Purpose |
 |---|:---:|---|---|
 | `VITE_API_URL` | | `http://localhost:5000/api` | Where the API lives. Include the `/api` prefix. Restart `npm run dev` after changing it |
+| `VITE_CLERK_PUBLISHABLE_KEY` | ✅ | | Your Clerk publishable key (`pk_test_…`). Public by design. Restart `npm run dev` after changing it |
 
 > [!IMPORTANT]
 > Never commit a real `.env` file. Only the `.env.example` templates belong in Git, and the root `.gitignore` already ignores the rest.
@@ -861,10 +832,13 @@ Open **http://localhost:5173**, register, and save your first link.
 |---|---|
 | The backend prints `Error connecting to MONGODB` and exits | Check `MONGO_URL`. On Atlas, allow your IP address under **Network Access** and check the database user's password. The backend resolves MongoDB hostnames through public DNS (1.1.1.1 and 8.8.8.8, see `config/db.ts`), so a network that blocks outside DNS will also cause this |
 | The dashboard says "Could not load your saved content" | Make sure the backend is running and `VITE_API_URL` ends in `/api`, then restart the frontend dev server |
-| You are signed out with "Your session has expired" | The API rejected your token, for example because `JWT_PASSWORD` changed. Sign in again |
+| You are signed out right after signing in, or with "Your session has expired" | The API rejected Clerk's token. Check that `CLERK_SECRET_KEY` (backend) and `VITE_CLERK_PUBLISHABLE_KEY` (frontend) belong to the same Clerk application, and that your computer's clock is right |
+| The backend exits at start and names a missing Clerk key | Add `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` to `backend/.env` (step 2) |
+| The page stays blank and the console says `VITE_CLERK_PUBLISHABLE_KEY is missing` | Add the publishable key to `frontend/.env` (step 2), then restart `npm run dev` |
 | Backend changes do not show up | `npm run dev` compiles only once. Run `npx tsc -b --watch` in another terminal so nodemon restarts on every change |
 | A port is already in use | Stop the other process, or change `PORT` (and update `VITE_API_URL` to match) |
-| Sign-in or sign-up says "Too many attempts" | A rate limit was hit. Wait for the time shown (sign-in limits last 15 minutes, sign-up one hour), or restart the backend while developing. Behind a proxy, check `TRUST_PROXY_HOPS` |
+| The shared page says "Too many requests. Try again later." | The per-IP limit (120 requests a minute) was hit. Wait a minute, or restart the backend while developing. Behind a proxy, check `TRUST_PROXY_HOPS` |
+| Sign-in says the account is locked | Clerk locks an account for 60 minutes after 10 failed sign-in attempts. Wait it out, or unlock the user under **Users** in the Clerk Dashboard |
 
 ---
 

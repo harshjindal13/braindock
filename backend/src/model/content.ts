@@ -1,8 +1,14 @@
 import mongoose, { model, Schema } from "mongoose";
 
 const UserSchema = new Schema({
-	username: { type: String, unique: true },
-	password: { type: String },
+	// The Clerk user id. Unique, so one Clerk user can never get two rows. Sparse,
+	// because accounts made before the move to Clerk have no clerkId, and a plain
+	// unique index would treat all of those missing values as duplicates.
+	clerkId: { type: String, unique: true, sparse: true },
+	// A copy of the Clerk username for the public share page. No longer unique:
+	// Clerk enforces that among its own users, and the old accounts that stay in
+	// the database could otherwise block a new user who picks the same name.
+	username: { type: String },
 });
 
 const ContentSchema = new Schema({

@@ -2,7 +2,7 @@
 //
 // One fixed window per client, all in process memory. Applied route by route
 // (see GET /api/v1/brain/:shareLink in index.ts); it is not meant for routes
-// behind userMiddleware, and it does not touch the sign-in limiter.
+// behind userMiddleware.
 //
 // Memory is bounded two ways:
 //   - Every request first prunes expired windows. All windows have the same

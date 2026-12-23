@@ -11,7 +11,6 @@ import useContent from "../hooks/useContent";
 import { CONTENT_QUERY_KEY } from "../lib/queryKeys";
 import { type ContentItem, getContentKey } from "../lib/content";
 import api from "../lib/axios";
-import { getToken } from "../lib/session";
 import toast from "react-hot-toast";
 
 type ContentFilter = "all" | "twitter" | "youtube";
@@ -20,7 +19,7 @@ export function Dashboard() {
   const [modelOpen, setModelOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<ContentFilter>("all");
   const [search, setSearch] = useState("");
-  const { content, error: contentError } = useContent();
+  const { content, error: contentError, isLoading } = useContent();
   const queryClient = useQueryClient();
   // The card just saved from the dialog gets a one-time entrance; cards on
   // load appear as they are.
@@ -44,15 +43,7 @@ export function Dashboard() {
 
   async function shareLibrary() {
     try {
-      const res = await api.post(
-        "/v1/brain/share",
-        { share: true },
-        {
-          headers: {
-            Authorization: getToken() ?? "",
-          },
-        },
-      );
+      const res = await api.post("/v1/brain/share", { share: true });
 
       const hash: string | undefined =
         res.data?.hash ??
@@ -82,12 +73,7 @@ export function Dashboard() {
   const removeContent = useCallback(
     async (target: { link: string } | { id: string }) => {
       try {
-        await api.delete("/v1/content", {
-          data: target,
-          headers: {
-            Authorization: getToken() ?? "",
-          },
-        });
+        await api.delete("/v1/content", { data: target });
         toast.success("Saved content deleted.");
         await queryClient.invalidateQueries({ queryKey: CONTENT_QUERY_KEY });
       } catch {
@@ -206,7 +192,7 @@ export function Dashboard() {
             </BentoGrid>
           )}
 
-          {!loadFailed && visibleCount === 0 && (
+          {!loadFailed && !isLoading && visibleCount === 0 && (
             <div
               data-sheet
               className="border-border-surface bg-bg-surface flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center"

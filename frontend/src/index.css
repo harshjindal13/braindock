@@ -1,3 +1,8 @@
+/* Layer order. Clerk's sign-in styles (cssLayerName in lib/clerkAppearance.ts)
+   sit above Tailwind's reset and below its utilities, so a utility class on a
+   Clerk element wins. Declared first so the order is fixed before Tailwind's. */
+@layer theme, base, clerk, components, utilities;
+
 @import "tailwindcss";
 
 /* `dark:` follows the app's own switch (data-theme on <html>), not the OS. */
