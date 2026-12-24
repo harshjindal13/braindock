@@ -54,7 +54,20 @@ export function AuthShell({ children }: AuthShellProps) {
           data-sheet
           className="bg-bg-surface flex items-center justify-center px-6 py-9 sm:px-10 lg:px-14"
         >
-          <div className="w-full max-w-sm">{children}</div>
+          <div className="w-full max-w-sm">
+            {children}
+            <p className="text-text-secondary mt-6 text-center text-xs leading-5">
+              By continuing, you agree to the{" "}
+              <Link to="/terms" className="underline underline-offset-2">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link to="/privacy" className="underline underline-offset-2">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </div>
         </section>
       </div>
     </main>

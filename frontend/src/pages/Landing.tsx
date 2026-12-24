@@ -194,8 +194,16 @@ function Footer({ signedIn }: { signedIn: boolean }) {
             </ul>
           </nav>
         </div>
-        <div className="mt-20 border-t border-white/10 pt-6 text-[13px] text-white/50">
-          © {new Date().getFullYear()} Braindock
+        <div className="mt-20 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-6 text-[13px] text-white/50">
+          <span>© {new Date().getFullYear()} Braindock</span>
+          <nav aria-label="Legal" className="flex gap-5">
+            <Link to="/privacy" className="footer-link">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="footer-link">
+              Terms of Service
+            </Link>
+          </nav>
         </div>
       </div>
     </footer>
