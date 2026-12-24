@@ -8,6 +8,7 @@ import { Signin } from "./pages/Signin";
 import { Landing } from "./pages/Landing";
 import { Privacy } from "./pages/Privacy";
 import { Terms } from "./pages/Terms";
+import { NotFound } from "./pages/NotFound";
 
 const SharedBrain = lazy(() =>
   import("./pages/SharedBrain").then(({ SharedBrain }) => ({
@@ -44,6 +45,7 @@ function App() {
             so these routes take a wildcard to stay on the same page. */}
         <Route path="/signup/*" element={<Signup />} />
         <Route path="/signin/*" element={<Signin />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </>
   );

@@ -262,6 +262,13 @@ body {
   background-attachment: fixed;
 }
 
+/* The 404 page stays navy to the bottom edge: its text and buttons sit where
+   the usual gradient has turned near-white. */
+[data-theme="dark"] .app-shell.app-shell-navy {
+  background-color: #12395f;
+  background-image: linear-gradient(180deg, #03060c 0%, #0a1930 45%, #12395f);
+}
+
 /* Theme switch (theme/theme.ts): the browser's own cross-fade of the old and
    new page snapshots. Opacity only, so it runs on the compositor and suits
    reduced motion as well. */
