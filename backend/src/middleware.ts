@@ -7,6 +7,16 @@ import { UserModel } from "./model/content.js";
 // the email address or the real name: anyone with the link can read it.
 const FALLBACK_USERNAME = "Braindock user";
 
+// Why Clerk's SDK turned a request away when the fault is on this side: it could
+// not get the keys that check tokens (Clerk down, network dropped, wrong secret
+// key). The token may well be fine.
+const COULD_NOT_VERIFY = new Set([
+	"jwk-remote-failed-to-load",
+	"jwk-failed-to-resolve",
+	"secret-key-invalid",
+	"unexpected-error",
+]);
+
 export const fetchClerkUsername = async (clerkId: string): Promise<string> => {
 	try {
 		const user = await clerkClient.users.getUser(clerkId);
@@ -49,10 +59,20 @@ export const userMiddleware = async (
 ) => {
 	// clerkMiddleware() in index.ts has already checked the token, so this only
 	// reads its verdict. A missing, malformed, expired or wrongly signed token
-	// all come out as "no user id".
+	// all come out as "no user id", and so does a token it could not check.
 	const { userId: clerkId } = getAuth(req);
 
 	if (!clerkId) {
+		const reason = String(res.getHeader("x-clerk-auth-reason") ?? "none");
+
+		// The web app signs the person out on a 401, so that is only for a token
+		// that was checked and turned down.
+		if (COULD_NOT_VERIFY.has(reason)) {
+			console.error(`Could not verify a session token: ${reason}`);
+			return res.status(503).json({ message: "Sign-in check unavailable. Try again." });
+		}
+
+		if (req.headers.authorization) console.warn(`Rejected session token: ${reason}`);
 		return res.status(401).json({ message: "Unauthorized" });
 	}
 
