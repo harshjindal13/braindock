@@ -6,6 +6,8 @@ import { RequireAuth } from "./components/RequireAuth";
 import { Signup } from "./pages/Signup";
 import { Signin } from "./pages/Signin";
 import { Landing } from "./pages/Landing";
+import { Privacy } from "./pages/Privacy";
+import { Terms } from "./pages/Terms";
 
 const SharedBrain = lazy(() =>
   import("./pages/SharedBrain").then(({ SharedBrain }) => ({
@@ -19,6 +21,8 @@ function App() {
       {import.meta.env.DEV && <Agentation />}
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route element={<RequireAuth />}>
           <Route path="/dashboard" element={<Dashboard />} />
         </Route>

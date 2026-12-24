@@ -929,3 +929,31 @@
     transition: none;
   }
 }
+
+/* ---------- Privacy and Terms text ---------- */
+
+.legal-text {
+  color: #3b3936;
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.legal-text > * + * {
+  margin-top: 14px;
+}
+
+.legal-text ul {
+  list-style: disc;
+  padding-left: 22px;
+}
+
+.legal-text li + li {
+  margin-top: 6px;
+}
+
+.legal-text a {
+  color: var(--color-coal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
