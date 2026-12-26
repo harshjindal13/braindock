@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Agentation } from "agentation";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 import { Dashboard } from "./pages/Dashboard";
 import { RequireAuth } from "./components/RequireAuth";
 import { Signup } from "./pages/Signup";
@@ -16,9 +16,19 @@ const SharedBrain = lazy(() =>
   })),
 );
 
+/* The pages listed in public/sitemap.xml. Each names itself as the canonical
+   address. The tag can't live in index.html, which every route shares. */
+const SITE_URL = "https://braindock.harshjindal.dev";
+const PUBLIC_PAGES = ["/", "/signup", "/privacy", "/terms"];
+
 function App() {
+  const path = useLocation().pathname.replace(/(.)\/+$/, "$1");
+
   return (
     <>
+      {PUBLIC_PAGES.includes(path) && (
+        <link rel="canonical" href={SITE_URL + path} />
+      )}
       {import.meta.env.DEV && <Agentation />}
       <Routes>
         <Route path="/" element={<Landing />} />
