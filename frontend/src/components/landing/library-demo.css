@@ -2,7 +2,7 @@
    the kit's tokens. Everything here is scoped to .bd-demo. */
 
 .bd-demo .ss-stage {
-  --ss-font: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --ss-font: var(--font-ui);
   --ss-canvas: #f7f6f4;
   --ss-surface: #ffffff;
   --ss-chrome: #f7f6f4;
@@ -148,7 +148,7 @@
 }
 
 .bd-demo .bd-title {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-editorial);
   font-size: 30px;
   font-weight: 400;
   line-height: 1;
@@ -389,7 +389,7 @@
 }
 
 .bd-demo .bd-composer-title {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-editorial);
   font-size: 24px;
   line-height: 1.05;
   color: var(--ss-text-strong);

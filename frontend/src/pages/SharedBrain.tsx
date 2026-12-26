@@ -33,7 +33,7 @@ function getErrorMessage(error: unknown) {
 
 function SharedHeading({ username }: { username: string }) {
   return (
-    <h1 className="font-display text-text-primary mt-2 text-5xl leading-tight tracking-tight sm:text-6xl">
+    <h1 className="font-display text-text-primary mt-2 text-5xl leading-tight tracking-tight wrap-break-word sm:text-6xl">
       {username}&apos;s collection
     </h1>
   );

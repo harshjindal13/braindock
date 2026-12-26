@@ -817,7 +817,7 @@ flowchart LR
 | Topic | Details |
 |---|---|
 | **Brand** | A navy `#12395f` tile with a sky `#bae6fd` brain, the same in both themes. It is also the favicon |
-| **Type** | Instrument Serif for display headings, Newsreader for editorial headlines, DM Sans for app text and Public Sans for the landing page, from Google Fonts |
+| **Type** | Inter for headings and text across the app, from Google Fonts |
 | **Tokens** | Colours, fonts and surfaces are Tailwind v4 `@theme` tokens in `frontend/src/index.css`, with light and dark values |
 | **Motion** | Quick and purposeful. The save dialog draws itself in dots the first time it opens per page load, the theme switch is a 250 ms cross-fade, and reduced-motion settings get calmer versions |
 | **References** | [`frontend/design.md`](frontend/design.md) collects the visual references behind the landing page |

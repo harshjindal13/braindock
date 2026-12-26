@@ -173,7 +173,7 @@ export const CreateComponent = ({
               <div>
                 <h2
                   id="create-content-title"
-                  className="font-display text-text-primary text-4xl leading-none"
+                  className="font-display text-text-primary text-2xl leading-none sm:text-3xl"
                 >
                   Save something good
                 </h2>
